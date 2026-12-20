@@ -1,6 +1,6 @@
 {
   "profiles": {
-    "MinistryLab Workshop": {
+    "MinistryLab Training Portal": {
       "commandName": "Project",
       "launchBrowser": true,
       "applicationUrl": "http://localhost:5289",
