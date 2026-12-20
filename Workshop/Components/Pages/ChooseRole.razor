@@ -1,0 +1,36 @@
+@page "/"
+@inherits Localized
+
+<div class="login">
+    <section class="intro">
+        <Brand/>
+        <div>
+            <small>@T("FINANCIAL MANAGEMENT")</small>
+            <h1>@(Arabic?"الموازنة":"Budget &")<br/>@(Arabic?"والمصروفات":"Expenditure")</h1>
+            <p>@T("Plan departmental budgets, review requests and track spending in one place.")</p>
+        </div>
+        <div class="training"><i class="fa-solid fa-flask"></i> @T("Fictional training environment")</div>
+    </section>
+    <main>
+        <button class="language" onclick="setArabic(!isArabic(),true)">
+            <i class="fa-solid fa-globe"></i> @(Arabic?"English":"العربية")
+        </button>
+        <div class="sign">
+            <small>MINISTRYLAB WORKSHOP</small>
+            <h2>@T("Choose a role")</h2>
+            <p>@T("Select a fictional participant to explore their workspace.")</p>
+            @foreach (var person in new[] { SampleData.Employee, SampleData.Approver, SampleData.Finance })
+            {
+                var icon = person.Role switch { "Employee"=>"user", "Approver"=>"clipboard-check", _=>"chart-pie" };
+                <a class="role" href="/workspace/@person.Role" data-enhance-nav="false">
+                    <i class="fa-solid fa-@icon"></i>
+                    <span>@T(person.Role=="Finance"?"Finance Officer":person.Role)
+                        <em>@person.Name · @T(person.Department)</em>
+                    </span>
+                    <i class="fa-solid fa-chevron-right"></i>
+                </a>
+            }
+            <p class="simulation">@T("Training simulation only. Anyone can switch roles. No authentication or access control is provided.")</p>
+        </div>
+    </main>
+</div>

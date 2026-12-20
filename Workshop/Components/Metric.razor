@@ -1,0 +1,16 @@
+@inherits Localized
+<article class="card metric @Tone">
+    <div><i class="fa-solid fa-@Icon"></i> @T(Label)</div>
+    <strong>@Value</strong>
+    @if (Note!=null){
+        <span>@T(Note)</span>
+    }
+</article>
+
+@code {
+    [Parameter] public string Tone{get;set;}="";
+    [Parameter] public string Icon{get;set;}="";
+    [Parameter] public string Label{get;set;}="";
+    [Parameter] public string Value{get;set;}="";
+    [Parameter] public string? Note{get;set;}
+}

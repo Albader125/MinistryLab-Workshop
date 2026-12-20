@@ -1,0 +1,152 @@
+@inherits Localized
+@if (Tab=="Dashboard"){
+    <div class="metrics">
+        <Metric Label="Allocated budget" Value="@Money(Total.Allocated)" Icon="building-columns" Note="@(Lines.Count+" "+T(Lines.Count==1?"department":"departments"))"/>
+        <Metric Label="Actual expenditure" Value="@Money(Total.Actual)" Tone="Approved" Icon="receipt" Note="@(Total.Utilization+"% "+T("utilization"))"/>
+        <Metric Label="Commitments" Value="@Money(Total.Committed)" Tone="Pending" Icon="file-signature" Note="@(Outstanding.Count+" "+T("approved requests"))"/>
+        <Metric Label="Available balance" Value="@Money(Total.Available)" Tone="dark" Icon="wallet" Note="@(T("Pending")+" · "+Money(Total.Pending)+" "+T("QAR"))"/>
+    </div>
+    <div class="split charts">
+        <section class="card pad">
+            <div class="row">
+                <h2>@T("Allocation vs. expenditure")</h2>
+                @if (Department!=0){
+                    <button class="link" @onclick="()=>Choose.InvokeAsync(0)">@T("Reset")</button>
+                }
+            </div>
+            <div class="legend">
+                <span>@T("Allocation")</span>
+                <span>@T("Actual")</span>
+            </div>
+            @foreach (var b in Lines.OrderByDescending(b=>b.Funds.Allocated)){
+                <button class="bar" title="@T(b.Department) · @T("Actual") @Money(b.Funds.Actual) @T("QAR")" @onclick="()=>Choose.InvokeAsync(b.DepartmentId)">
+                    <span>@T(b.Department)</span>
+                    <div style="width:@(Percent(b.Funds.Allocated,Lines.Max(x=>x.Funds.Allocated)))%">
+                        <div style="width:@(b.Funds.Utilization)%">
+                        </div>
+                    </div><b>@Money(b.Funds.Allocated)</b></button>
+                }
+            </section>
+            <section class="card pad">
+                <h2>@T("Commitments by category")</h2>
+                <div class="ring" style="background:conic-gradient(@Gradient)">
+                    <div>
+                        <strong>@Money(Total.Committed)</strong>
+                        <em>@T("QAR committed")</em>
+                    </div>
+                </div>
+                @foreach (var c in Categories){
+                    <div class="row key">
+                        <span><i style="background:@c.Color"></i>@T(c.Name)</span><b>@Money(c.Value)</b>
+                    </div>
+                }
+                @if (Outstanding.Count==0){
+                    <p>@T("No outstanding commitments.")</p>
+                }
+            </section>
+        </div>
+        <div class="pair">
+            @ExpenseTable(Payments.Take(4).ToList(),true)
+            <section class="card pad">
+                <h2>@T("Recent approvals")</h2>
+                @foreach (var t in Approved.OrderByDescending(t=>t.History.Last().At).Take(4)){
+                    <button class="notice" @onclick="()=>View.InvokeAsync(t.Id)">
+                        <div class="row"><b>@T(t.Title)</b><b>@Money(t.Amount)</b>
+                        </div>
+                        <em>@T(t.Department) · @Date(t.History.Last().At)</em></button>
+                    }
+                    @if (Approved.Count==0){
+                        <p>@T("No approvals for this selection.")</p>
+                    }
+                </section>
+            </div>
+        }
+        else if(Tab=="Expenditures"){@ExpenseTable(Payments,false)}
+        else{
+            <div class="actions report">
+                <select aria-label="@T("Report")" @bind="report">
+                    <option value="Departmental summary">@T("Departmental summary")</option>
+                    <option value="Budget vs. actual">@T("Budget vs. actual")</option>
+                    <option value="Approved commitments">@T("Approved commitments")</option>
+                    <option value="Request status">@T("Request status")</option>
+                    <option value="Expenditure records">@T("Expenditure records")</option>
+                </select>
+                <a class="primary" data-enhance-nav="false" href="@($"/reports/summary.csv?year={Year}&department={Department}")"><i class="fa-solid fa-download"></i> @T("Summary CSV")</a>
+            </div>
+            @if (report=="Expenditure records"){@ExpenseTable(Payments,false)}
+            else if(report=="Approved commitments" || report=="Request status"){
+                <RequestTable @key="report" Title="@report" Items="@(report=="Request status"?Tickets:Outstanding)" ShowPayment="@(report=="Request status")" View="View"/>
+            }
+            else{
+                <section class="card table">
+                    <h2 class="top">@T(report)</h2>
+                    <div class="scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>@T("Department")</th>
+                                    <th>@T("Allocated")</th>
+                                    <th>@T("Actual")</th>
+                                    <th>@T("Utilization")</th>
+                                    @if (Summary){
+                                        <th>@T("Committed")</th>
+                                        <th>@T("Pending")</th>
+                                        <th>@T("Available")</th>
+                                    }else{
+                                        <th>@T("Allocation less actual")</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var b in Lines){
+                                    <tr>
+                                        <td>@T(b.Department)</td>@Cells(b.Funds)</tr>
+                                    }
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td>@T("Total (QAR)")</td>@Cells(Total)</tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                        </section>
+                    }
+                }
+
+@code {
+    [Parameter] public List<Line> Lines{get;set;}=[];
+    [Parameter] public List<Ticket> Tickets{get;set;}=[];
+    [Parameter] public List<Payment> Payments{get;set;}=[];
+    [Parameter] public int Year{get;set;}
+    [Parameter] public int Department{get;set;}
+    [Parameter] public string Tab{get;set;}="";
+    [Parameter] public EventCallback<int> Choose{get;set;}
+    [Parameter] public EventCallback<int> View{get;set;}
+    string report="Departmental summary";
+    bool Summary=>report=="Departmental summary";
+    Balance Total=>Balance.Sum(Lines.Select(b=>b.Funds));
+    List<Ticket> Approved=>Tickets.Where(t=>t.Status==Stage.Approved).ToList();
+    List<Ticket> Outstanding=>FinancialRules.Commitments(Tickets).ToList();
+    static decimal Percent(decimal n,decimal d)=>d==0?0:100*n/d;
+    string[] colors=["#8A1538","#c19a57","#511328","#da8379","#967465"];
+    IEnumerable<(string Name,decimal Value,string Color)> Categories=>Outstanding.GroupBy(t=>t.Category).Select((g,i)=>(g.Key,g.Sum(t=>t.Amount),colors[i]));
+    string Gradient{
+        get{
+            decimal end=0;
+            var stops=new List<string>();
+            foreach(var c in Categories){
+                var start=end;
+                end+=Percent(c.Value,Total.Committed);
+                stops.Add($"{c.Color} {start}% {end}%");
+            }
+            return stops.Count>0?string.Join(",",stops):"#eee,#eee";
+        }}
+        RenderFragment Cells(Balance f)=>@<text><td>@Money(f.Allocated)</td><td>@Money(f.Actual)</td><td>@f.Utilization%</td>
+        @if(Summary){<td>@Money(f.Committed)</td><td>@Money(f.Pending)</td><td>@Money(f.Available)</td>}else{<td>@Money(f.Allocated-f.Actual)</td>}</text>;
+        RenderFragment ExpenseTable(List<Payment> rows,bool compact)=>@<section class="card table"><h2 class="top">@T(compact?"Recent expenditures":"Expenditure records")</h2>
+        <div class="scroll"><table><thead><tr><th>@T("Transaction")</th><th>@T("Date")</th><th>@T("Amount (QAR)")</th></tr></thead>
+            <tbody>@foreach(var p in rows){<tr><td>@T(p.Description)@if(p.RequisitionId is int key){<em>@($"BR-{key:D5}")</em>}<em>@T(Lines.Single(b=>b.Id==p.BudgetId).Department)</em></td><td>@Day(p.Date.ToDateTime(TimeOnly.MinValue))</td><td>@Money(p.Amount)</td></tr>}</tbody>
+            @if(!compact){<tfoot><tr><td colspan="2">@T("Total")</td><td>@Money(rows.Sum(p=>p.Amount))</td></tr></tfoot>}</table>
+            @if(rows.Count==0){<div class="empty">@T("No expenses recorded.")</div>}</div></section>;
+        }
+

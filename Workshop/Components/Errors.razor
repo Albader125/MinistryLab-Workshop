@@ -1,0 +1,16 @@
+@inherits Localized
+@implements IDisposable
+@if (Context.GetValidationMessages().Any()){
+    <ul class="validation-errors" role="alert">
+        @foreach (var message in Context.GetValidationMessages()){
+            <li>@T(message)</li>
+        }
+    </ul>
+}
+
+@code {
+    [CascadingParameter] public EditContext Context{get;set;}=null!;
+    protected override void OnInitialized()=>Context.OnValidationStateChanged+=Changed;
+    void Changed(object? sender,ValidationStateChangedEventArgs e)=>StateHasChanged();
+    public void Dispose()=>Context.OnValidationStateChanged-=Changed;
+}

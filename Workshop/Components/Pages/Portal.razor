@@ -1,0 +1,201 @@
+@inherits Localized
+
+@page "/workspace/{Role}"
+@inject NavigationManager Navigation
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inject ILedger Ledger
+@inject IJSRuntime JS
+<CascadingValue Value="Arabic">
+    @if (data==null){
+        <div class="loading" role="status">@T("Loading workspace…")</div>
+    }
+    else{
+        <div class="shell">
+            <aside class="@(open?"open":"")">
+                <Brand/>
+                <small>@T("WORKSPACE")</small>
+                @foreach (var link in Links){
+                    <button class="@(tab==link.Name?"active":"")" @onclick="()=>Go(link.Name)"><i class="fa-solid fa-@link.Icon"></i>@T(link.Name)</button>
+                }
+                <div class="foot">
+                    <div class="training"><i class="fa-solid fa-flask"></i> @T("Simulated role · Training only")</div>
+                    <a class="switch" href="/" data-enhance-nav="false"><i class="fa-solid fa-users"></i> @T("Switch role")</a>
+                </div>
+            </aside>
+            @if (open){
+                <button aria-label="@T("Close menu")" class="shade" @onclick="()=>open=false"></button>
+            }
+            <div class="body">
+                <header>
+                    <button class="menu" aria-label="@T("Open menu")" @onclick="()=>open=true"><i class="fa-solid fa-bars"></i></button>
+                    <span class="crumb">@T("Budget & Expenditure") <i class="fa-solid fa-chevron-right"></i></span> <span class="tabName">@T(tab)</span>
+                    <button class="language" @onclick="SwitchLanguage"><i class="fa-solid fa-globe"></i>@(Arabic?"English":"العربية")</button>
+                    <button class="refresh" aria-label="@T("Refresh data")" title="@T("Refresh data")" @onclick="Refresh"><i class="fa-solid fa-rotate"></i></button>
+                    <div class="avatar">@string.Concat(User.Name.Split(' ').Select(n=>n[0]))</div>
+                    <div class="profile">@User.Name<em>@T(Finance?"Finance Officer":User.Role)</em>
+                    </div>
+                </header>
+                <main>
+                    <div class="heading">
+                        <div>
+                            <h1>@T(Heading)</h1>
+                            <p>@(Finance?T("Financial overview in QAR"):T(User.Department)+" · "+T(User.Role))</p>
+                        </div>
+                        <div class="actions">
+                            @if (tab!="Details"){
+                                @if (Finance){
+                                    <select aria-label="@T("Department")" @bind="department">
+                                        <option value="0">@T("All departments")</option>
+                                        @foreach (var d in data.Lines.DistinctBy(b=>b.DepartmentId)){
+                                            <option value="@d.DepartmentId">@T(d.Department)</option>
+                                        }
+                                    </select>
+                                }
+                                <select aria-label="@T("Fiscal year")" @bind="year">
+                                    @foreach (var y in data.Lines.Select(b=>b.Year).Distinct()){
+                                        <option value="@y">@T("FY") @y</option>
+                                    }
+                                </select>
+                                @if (Employee && tab!="New request"){
+                                    <button class="primary" @onclick='()=>Go("New request")'><i class="fa-solid fa-plus"></i> @T("New request")</button>
+                                }
+                            }
+                        </div>
+                    </div>
+                    @if (message!=""){
+                        <div role="status" class="success">@Selected?.Reference · @T(message)</div>
+                    }
+                    @if (error!=""){
+                        <div role="alert" class="error">@T(error)</div>
+                    }
+                    @if (busy){
+                        <div role="status" class="loading">@T("Updating…")</div>
+                    }
+                    @if (tab=="New request"){
+                        <section class="card form">
+                            <h2>@T("Request information")</h2>
+                            <p>@T(User.Department) · @Date(DateTimeOffset.UtcNow) · @T("Reference assigned on submission")</p>
+                            <EditForm novalidate Model="draft" OnValidSubmit='()=>Confirm("Submit")'>
+                                <DataAnnotationsValidator/>
+                                <Errors/>
+                                <label>@T("Request title")<InputText @bind-Value="draft.Title" maxlength="100" required placeholder="@T("What are you requesting?")"/></label>
+                                <div class="pair">
+                                    <label>@T("Budget category")<InputSelect @bind-Value="draft.Category" required>
+                                        <option value="">@T("Select category")</option>
+                                        @foreach (var cat in Draft.Categories){
+                                            <option value="@cat">@T(cat)</option>
+                                        }
+                                    </InputSelect></label>
+                                    <label>@T("Amount (QAR)")<InputNumber @bind-Value="draft.Amount" min="0.01" step="0.01" required/></label>
+                                </div>
+                                <label>@T("Purpose and justification")<InputTextArea @bind-Value="draft.Purpose" rows="5" minlength="10" maxlength="1500" required placeholder="@T("Explain the business need and expected benefit.")"/></label>
+                                <div class="actions">
+                                    <button class="primary">@T("Review request")</button>
+                                    <button type="button" @onclick='()=>Go("Requests")'>@T("Cancel")</button>
+                                </div>
+                            </EditForm>
+                        </section>
+                    }
+                    else if(tab=="Details" && Selected is {} r){
+                        <button class="back" @onclick="Back">@(Arabic?"→":"←") @T("Back to") @T(previous)</button>
+                        <div class="split">
+                            <section class="card pad">
+                                <div class="row">
+                                    <small>@r.Reference</small>
+                                    <Badge Status="r.Status"/>
+                                </div>
+                                <h2 class="large">@T(r.Title)</h2>
+                                @if (r.Status==Stage.Approved){
+                                    <p>@T("Payment status") · <b>@T(r.IsPaid?"Paid":"Unpaid")</b></p>
+                                }
+                                <h3>@T("QAR") @Money(r.Amount)</h3>
+                                <p>@r.Owner · @T(r.Department) · @T(r.Category) · @T("FY") @BudgetFor(r.BudgetId).Year</p>
+                                <h4>@T("Purpose and justification")</h4>
+                                <p class="wrap">@Purpose(r.Purpose,r.Title,r.Department)</p>
+                                @if (Approver && r.Status==Stage.Pending){
+                                    <hr/>
+                                    <h3>@T("Review decision")</h3>
+                                    <label>@T("Comments (required for rejection)")<textarea rows="3" maxlength="600" @bind="comment" @bind:event="oninput"></textarea></label>
+                                    <div class="actions">
+                                        <button class="primary" @onclick='()=>Confirm("Approve")'>@T("Approve")</button>
+                                        <button class="danger" @onclick='()=>Confirm("Reject")'>@T("Reject")</button>
+                                    </div>
+                                }
+                            </section>
+                            <div>
+                                <Availability Funds="BudgetFor(r.BudgetId).Funds"/>
+                                <section class="card pad">
+                                    <h2>@T("Request history")</h2>
+                                    @foreach (var e in r.History){
+                                        <div class="event"><b>@T(e.Status==Stage.Pending?"Submitted":e.Status.ToString()) · @e.Actor</b>
+                                            <em>@Time(e.At) @T("AST")</em>
+                                            <p class="wrap">@T(e.Comment)</p>
+                                        </div>
+                                    }
+                                    @if (r.PaidAt is {} paidAt){
+                                        <div class="event"><b>@T("Paid") · @r.PaidBy</b>
+                                            <em>@Time(paidAt) @T("AST")</em>
+                                        </div>
+                                    }
+                                </section>
+                            </div>
+                        </div>
+                    }
+                    else if(Finance && tab is "Dashboard" or "Reports" or "Expenditures"){
+                        <Financial Lines="Lines" Tickets="Tickets" Payments="Payments" Tab="@tab" Year="year" Department="department" Choose="d=>department=d" View="Details"/>
+                    }
+                    else{
+                        @if (tab=="Dashboard"){
+                            <div class="metrics">
+                                @if (Employee){
+                                    <Metric Label="Submitted" Icon="paper-plane" Value="@Tickets.Count.ToString()"/>
+                                }
+                                else{
+                                    <Metric Label="Pending value" Icon="wallet" Value="@Money(Funds.Pending)" Note="QAR"/>
+                                }
+                                @foreach (var s in Enum.GetValues<Stage>()){
+                                    <Metric Label="@s.ToString()" Icon="@(s==Stage.Pending?"clock":s==Stage.Approved?"circle-check":"circle-xmark")" Tone="@s.ToString()" Value="@Tickets.Count(t=>t.Status==s).ToString()"/>
+                                }
+                            </div>
+                            <div class="split">
+                                <RequestTable Items="@(Approver?Tickets.Where(t=>t.Status==Stage.Pending).ToList():Tickets.OrderByDescending(t=>t.History.Last().At).Take(5).ToList())" Compact="true" Title="@(Approver?"Awaiting your review":"Recent activity")" View="Details"/>
+                                <div>
+                                    <Availability Funds="Funds"/>
+                                    <section class="card pad">
+                                        <h2>@T("Latest decisions")</h2>
+                                        @foreach (var t in Tickets.Where(t=>t.Status!=Stage.Pending).OrderByDescending(t=>t.History.Last().At).Take(3)){
+                                            <button class="notice" @onclick="()=>Details(t.Id)">
+                                                <Badge Status="t.Status"/><b>@T(t.Title)</b>
+                                                <em>@T(t.History.Last().Comment)</em></button>
+                                            }
+                                            @if (!Tickets.Any(t=>t.Status!=Stage.Pending)){
+                                                <p>@T("No decisions yet.")</p>
+                                            }
+                                        </section>
+                                    </div>
+                                </div>
+                            }
+                            else{
+                                <RequestTable Items="Tickets" Title="@(Approver?"Department requests":Employee?"My requests":"All requests")" View="Details" PendingFirst="Approver" ShowPayment="Finance" Pay="ReviewPayment"/>
+                            }
+                        }
+                    </main>
+                </div>
+            </div>
+            @if (confirm!=""){
+                <dialog @ref="dialog" @oncancel='()=>confirm=""'>
+                    <h2>@T(confirm=="Payment"?"Confirm payment?":confirm+" request?")</h2>
+                    <p>@T(confirm=="Submit"?draft.Title:Selected!.Title) · @T("QAR") @Money(confirm=="Submit"?draft.Amount:Selected!.Amount) · @T("FY") @year</p>
+                    @if (confirm=="Payment"){
+                        <p>@Selected!.Reference · @T(Selected.Department)</p>
+                        <p>@T("Record this payment?")</p>
+                    }else{<p class="wrap">@comment</p>}
+                    <div class="actions">
+                        <button disabled="@busy" class="primary" @onclick="Commit">@T("Confirm "+confirm.ToLowerInvariant())</button>
+                        <button disabled="@busy" @onclick='()=>confirm=""'>@T("Cancel")</button>
+                    </div>
+                </dialog>
+            }
+        }
+
+    </CascadingValue>

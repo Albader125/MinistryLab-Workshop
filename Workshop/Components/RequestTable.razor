@@ -1,0 +1,115 @@
+@inherits Localized
+<section class="card table">
+    <div class="row top">
+        <h2>@T(Title)</h2>
+        <span class="count">@Rows.Count</span>
+    </div>
+    @if (!Compact){
+        <div class="actions filters">
+            <input aria-label="@T("Search requests")" type="search" placeholder="@T("Search reference, title or employee")" @bind="search" @bind:event="oninput"/>
+            <select aria-label="@T("Status")" @bind="status">
+                <option value="">@T("All statuses")</option>
+                @foreach (var s in Enum.GetValues<Stage>()){
+                    <option value="@s">@T(s.ToString())</option>
+                }
+            </select>
+            @if (ShowPayment){
+                <select aria-label="@T("Payment status")" @bind="payment">
+                    <option value="">@T("All payment statuses")</option>
+                    <option value="Unpaid">@T("Unpaid")</option>
+                    <option value="Paid">@T("Paid")</option>
+                </select>
+            }
+            <select aria-label="@T("Sort by")" @bind="sort">
+                <option value="Newest first">@T("Newest first")</option>
+                <option value="Oldest first">@T("Oldest first")</option>
+                <option value="Highest amount">@T("Highest amount")</option>
+                <option value="Lowest amount">@T("Lowest amount")</option>
+                <option value="Title">@T("Title")</option>
+            </select>
+        </div>
+    }
+    <div class="scroll">
+        <table class="requests">
+            <thead>
+                <tr>
+                    <th>@T("Request")</th>
+                    @if (!Compact){
+                        <th>@T("Department")</th>
+                        <th>@T("Submitted")</th>
+                    }
+                    <th>@T("Amount (QAR)")</th>
+                    <th>@T("Status")</th>
+                    @if (ShowPayment){<th>@T("Payment status")</th>}
+                    <th>
+                    <span class="sr-only">@T("Details")</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in Rows){
+                    <tr>
+                        <td>
+                        <button class="link" @onclick="()=>View.InvokeAsync(t.Id)">@T(t.Title)</button>
+                        <em>@t.Reference · @t.Owner @(Compact?" · "+Date(t.Submitted):"")</em></td>
+                        @if (!Compact){
+                            <td>@T(t.Department)</td>
+                            <td>@Date(t.Submitted)</td>
+                        }
+                        <td><b>@Money(t.Amount)</b></td>
+                        <td>
+                        <Badge Status="t.Status"/></td>
+                        @if (ShowPayment){
+                            <td class="settlement">
+                                @if (t.Status==Stage.Approved){
+                                    <span class="badge @(t.IsPaid?"Approved":"Pending")">@T(t.IsPaid?"Paid":"Unpaid")</span>
+                                    @if ((t.Status==Stage.Approved && !t.IsPaid) && Pay.HasDelegate){
+                                        <button class="pay" @onclick="()=>Pay.InvokeAsync(t.Id)">@T("Confirm payment")</button>
+                                    }
+                                }else{<span>—</span>}
+                            </td>
+                        }
+                        <td>
+                        <button aria-label="@T("View") @t.Reference" class="arrow" @onclick="()=>View.InvokeAsync(t.Id)"><i class="fa-solid fa-chevron-right"></i></button></td>
+                    </tr>
+                }
+            </tbody>
+            @if (!Compact){
+                <tfoot>
+                    <tr>
+                        <td colspan="3">@T("Total") · @Rows.Count @T("requests")</td>
+                        <td colspan="@(ShowPayment?4:3)">@Money(Rows.Sum(t=>t.Amount)) @T("QAR")</td>
+                    </tr>
+                </tfoot>
+            }
+        </table>
+        @if (Rows.Count==0){
+            <div class="empty">@T("No requests match this view.")</div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public List<Ticket> Items {get;set;}=[];
+    [Parameter] public bool Compact {get;set;}
+    [Parameter] public bool PendingFirst {get;set;}
+    [Parameter] public string Title {get;set;}="";
+    [Parameter] public EventCallback<int> View {get;set;}
+    [Parameter] public bool ShowPayment {get;set;}
+    [Parameter] public EventCallback<int> Pay {get;set;}
+    string payment="";
+    string search="",status="",sort="Newest first";
+    protected override void OnInitialized(){if(PendingFirst)status="Pending";}
+    List<Ticket> Rows{
+        get{
+            var filtered=Items.Where(t=>(payment=="" || (payment=="Paid"?t.IsPaid:(t.Status==Stage.Approved && !t.IsPaid))) && (status==""||t.Status.ToString()==status) &&
+            $"{t.Title} {t.Reference} {t.Owner} {t.Department} {T(t.Title)} {T(t.Department)}".Contains(search.Trim(),StringComparison.OrdinalIgnoreCase));
+            return (sort switch{
+                "Oldest first"=>filtered.OrderBy(t=>t.Submitted),
+                "Highest amount"=>filtered.OrderByDescending(t=>t.Amount),
+                "Lowest amount"=>filtered.OrderBy(t=>t.Amount),
+                "Title"=>filtered.OrderBy(t=>t.Title),
+                _=>filtered
+            }).ToList();
+        }}
+    }
+

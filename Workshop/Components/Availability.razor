@@ -1,0 +1,20 @@
+@inherits Localized
+<section class="card balance">
+    <div><i class="fa-solid fa-wallet"></i> @T("Available budget")</div>
+    <strong>@T("QAR") @Money(Funds.Available)</strong>
+    <div class="track">
+        <div style="width:@(Funds.Utilization)%">
+        </div>
+    </div>
+    <div class="row">
+        <span>@Funds.Utilization% @T("spent")</span>
+        <span>@T("QAR") @Money(Funds.Allocated)</span>
+    </div>
+    <hr/>
+    <div class="row">@T("Actual expenditure") <b>@Money(Funds.Actual)</b>
+    </div>
+    <div class="row">@T("Commitments") <b>@Money(Funds.Committed)</b>
+    </div>
+</section>
+
+@code {[Parameter]public Balance Funds{get;set;}=null!;}
