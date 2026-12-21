@@ -1,3 +1,4 @@
+@* The root page offers simulated participants. Each link opens a workspace with the role in its URL. *@
 @page "/"
 @inherits Localized
 
@@ -19,6 +20,7 @@
             <small>MINISTRYLAB WORKSHOP</small>
             <h2>@T("Choose a role")</h2>
             <p>@T("Select a fictional participant to explore their workspace.")</p>
+            @* Use the same sample profiles here and in the ledger so the displayed names and departments match. *@
             @foreach (var person in new[] { SampleData.Employee, SampleData.Approver, SampleData.Finance })
             {
                 var icon = person.Role switch { "Employee"=>"user", "Approver"=>"clipboard-check", _=>"chart-pie" };

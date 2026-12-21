@@ -1,9 +1,11 @@
+@* Used in dashboards, request lists and reports. The parent supplies the records and handles row actions. *@
 @inherits Localized
 <section class="card table">
     <div class="row top">
         <h2>@T(Title)</h2>
         <span class="count">@Rows.Count</span>
     </div>
+    @* Compact dashboard tables omit the search controls and extra columns. *@
     @if (!Compact){
         <div class="actions filters">
             <input aria-label="@T("Search requests")" type="search" placeholder="@T("Search reference, title or employee")" @bind="search" @bind:event="oninput"/>
@@ -46,6 +48,7 @@
                 </tr>
             </thead>
             <tbody>
+                @* Pass the request ID to the parent so it can open the corresponding details view. *@
                 @foreach (var t in Rows){
                     <tr>
                         <td>
@@ -99,6 +102,7 @@
     string payment="";
     string search="",status="",sort="Newest first";
     protected override void OnInitialized(){if(PendingFirst)status="Pending";}
+    // Filter and sort the supplied records without changing their order in the shared store.
     List<Ticket> Rows{
         get{
             var filtered=Items.Where(t=>(payment=="" || (payment=="Paid"?t.IsPaid:(t.Status==Stage.Approved && !t.IsPaid))) && (status==""||t.Status.ToString()==status) &&

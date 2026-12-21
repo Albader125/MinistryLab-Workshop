@@ -1,3 +1,4 @@
+@* The active tab determines whether this component renders the dashboard, transaction list or reports. *@
 @inherits Localized
 @if (Tab=="Dashboard"){
     <div class="metrics">
@@ -18,6 +19,7 @@
                 <span>@T("Allocation")</span>
                 <span>@T("Actual")</span>
             </div>
+            @* The outer bar compares allocations across departments. Its inner bar shows the proportion spent. *@
             @foreach (var b in Lines.OrderByDescending(b=>b.Funds.Allocated)){
                 <button class="bar" title="@T(b.Department) · @T("Actual") @Money(b.Funds.Actual) @T("QAR")" @onclick="()=>Choose.InvokeAsync(b.DepartmentId)">
                     <span>@T(b.Department)</span>
@@ -63,6 +65,7 @@
         }
         else if(Tab=="Expenditures"){@ExpenseTable(Payments,false)}
         else{
+            @* The report selector changes the table. The CSV link carries the current year and department to the download endpoint. *@
             <div class="actions report">
                 <select aria-label="@T("Report")" @bind="report">
                     <option value="Departmental summary">@T("Departmental summary")</option>
@@ -130,6 +133,7 @@
     static decimal Percent(decimal n,decimal d)=>d==0?0:100*n/d;
     string[] colors=["#8A1538","#c19a57","#511328","#da8379","#967465"];
     IEnumerable<(string Name,decimal Value,string Color)> Categories=>Outstanding.GroupBy(t=>t.Category).Select((g,i)=>(g.Key,g.Sum(t=>t.Amount),colors[i]));
+    // Convert each category share into a consecutive range of the circular chart.
     string Gradient{
         get{
             decimal end=0;
@@ -143,6 +147,7 @@
         }}
         RenderFragment Cells(Balance f)=>@<text><td>@Money(f.Allocated)</td><td>@Money(f.Actual)</td><td>@f.Utilization%</td>
         @if(Summary){<td>@Money(f.Committed)</td><td>@Money(f.Pending)</td><td>@Money(f.Available)</td>}else{<td>@Money(f.Allocated-f.Actual)</td>}</text>;
+        // Reuse the same transaction table for the dashboard preview and the full expenditure report.
         RenderFragment ExpenseTable(List<Payment> rows,bool compact)=>@<section class="card table"><h2 class="top">@T(compact?"Recent expenditures":"Expenditure records")</h2>
         <div class="scroll"><table><thead><tr><th>@T("Transaction")</th><th>@T("Date")</th><th>@T("Amount (QAR)")</th></tr></thead>
             <tbody>@foreach(var p in rows){<tr><td>@T(p.Description)@if(p.RequisitionId is int key){<em>@($"BR-{key:D5}")</em>}<em>@T(Lines.Single(b=>b.Id==p.BudgetId).Department)</em></td><td>@Day(p.Date.ToDateTime(TimeOnly.MinValue))</td><td>@Money(p.Amount)</td></tr>}</tbody>

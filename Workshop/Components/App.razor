@@ -1,3 +1,4 @@
+@* The HTML shell loads local styles and the Blazor runtime. The saved language sets the initial reading direction. *@
 <!DOCTYPE html>
 <html lang="@(IsArabic?"ar":"en")" dir="@(IsArabic?"rtl":"ltr")">
     <head>
@@ -11,6 +12,7 @@
         <HeadOutlet/>
     </head>
     <body>
+        @* The router selects the page whose route matches the URL. The language value is available to its descendants. *@
         <CascadingValue Value="IsArabic"><Router AppAssembly="typeof(App).Assembly">
             <Found Context="route"><RouteView RouteData="route"/></Found>
         </Router></CascadingValue>

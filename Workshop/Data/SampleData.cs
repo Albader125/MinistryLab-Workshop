@@ -2,12 +2,14 @@ using MinistryLab.Models;
 
 namespace MinistryLab.Data;
 
+/// <summary>Defines the three selectable participants and builds the fictional records for a new workshop session.</summary>
 public static class SampleData
 {
     public static readonly Viewer Employee = new("Maya Nouri", 1, "Training Services", "Employee");
     public static readonly Viewer Approver = new("Sami Mansour", 1, "Training Services", "Approver");
     public static readonly Viewer Finance = new("Leila Rahim", 2, "Finance", "Finance");
 
+    /// <summary>Map a role from the workspace URL to a known participant. Unknown roles return null.</summary>
     public static Viewer? ForRole(string role) => role switch
     {
         "Employee" => Employee,
@@ -16,8 +18,10 @@ public static class SampleData
         _ => null
     };
 
+    // Build department budgets, transactions and requests in a predictable order.
     internal static void Populate(WorkshopStore store)
     {
+        // The same index selects a department, its staff, its allocation and its spending rate.
         string[] departments = ["Training Services", "Finance", "Information Technology",
             "Human Resources", "Administration", "Support Services"];
         string[] employees = [Employee.Name, "Nadia Saleh", "Omar Hadi", "Zara Karim", "Rami Faris", "Lina Noor"];
@@ -34,12 +38,14 @@ public static class SampleData
                 var budget = new Budget(store.Budgets.Count + 1, i + 1, departments[i], year, amount);
                 store.Budgets.Add(budget);
                 var spent = amount * spendingRates[i];
+                // The five weights from 2 through 6 add up to 20, so the transactions add up to the planned spend.
                 for (int j = 0; j < items.Length; j++)
                 {
                     store.Payments.Add(new Payment(budget.Id, new DateOnly(year, 2 + 2 * j, 21 - i),
                         items[j], spent * (j + 2) / 20));
                 }
 
+                // This local function captures the current budget and creates the matching submission and decision history.
                 void Request(string title, decimal value, Stage status, int day, string owner, string comment, string category)
                 {
                     var date = new DateTimeOffset(year, 11, day, 9 + i, 15, 0, TimeSpan.FromHours(3));

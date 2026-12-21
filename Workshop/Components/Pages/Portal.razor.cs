@@ -6,14 +6,18 @@ using System.ComponentModel.DataAnnotations;
 
 namespace MinistryLab.Components.Pages;
 
+/// <summary>The other half of Portal.razor. This class coordinates navigation, form state and ledger calls for one interactive session.</summary>
 public partial class Portal
 {
+    // Keep the current screen and form values while updating both translated labels and document direction.
     async Task SwitchLanguage()
     {
         Arabic = !Arabic;
         await JS.InvokeVoidAsync("setArabic", Arabic, false);
     }
+    // The first render shows a loading message until the ledger returns a workspace.
     Workspace? data;
+    // Blazor supplies this value from the role segment of the workspace URL.
     [Parameter] public string Role { get; set; } = "";
     Viewer participant = null!;
     Viewer User => data!.User;
@@ -26,6 +30,7 @@ public partial class Portal
     ElementReference dialog;
     Draft draft = new();
     string Heading => tab != "Dashboard" ? tab : Employee ? (Arabic ? "مرحبًا، " : "Welcome, ") + User.Name.Split(' ')[0] : Approver ? "Approval dashboard" : "Financial dashboard";
+    // The sidebar enumerates these links. Each tuple pairs a navigation label with an icon name.
     IEnumerable<(string Name, string Icon)> Links
     {
         get
@@ -40,12 +45,14 @@ public partial class Portal
             }
         }
     }
+    // Apply the header filters once here. The ticket and payment lists below follow the same budget IDs.
     List<Line> Lines => data!.Lines.Where(b => b.Year == year && (department == 0 || b.DepartmentId == department)).ToList();
     Line BudgetFor(int key) => data!.Lines.Single(b => b.Id == key);
     Balance Funds => Balance.Sum(Lines.Select(b => b.Funds));
     List<Ticket> Tickets => data!.Tickets.Where(t => Lines.Any(b => b.Id == t.BudgetId)).ToList();
     List<Payment> Payments => data!.Payments.Where(t => Lines.Any(b => b.Id == t.BudgetId)).ToList();
     Ticket? Selected => data!.Tickets.Find(t => t.Id == id);
+    // Restore the browser language and resolve the simulated participant before loading the first dashboard.
     protected override async Task OnInitializedAsync()
     {
         Arabic = await JS.InvokeAsync<bool>("isArabic");
@@ -58,11 +65,13 @@ public partial class Portal
         await Refresh();
         year = data!.Lines.First().Year;
     }
+    // Read a fresh snapshot, including actions completed in other tabs.
     async Task Refresh()
     {
         data = await Ledger.Read(participant);
         message = error = "";
     }
+    // Change the active view in the current component and clear inputs that belong to the previous action.
     async Task Go(string name)
     {
         open = false;
@@ -72,6 +81,7 @@ public partial class Portal
         await Refresh();
         await JS.InvokeVoidAsync("scrollTo", 0, 0);
     }
+    // Remember the originating view so Back can return to the same workspace section.
     async Task Details(int key) { previous = tab; id = key; await Go("Details"); }
     Task Back() => Go(previous);
     void ReviewPayment(int key)
@@ -81,18 +91,22 @@ public partial class Portal
         message = "";
         Confirm("Payment");
     }
+    // Stage the action for review. The ledger is called only when the user accepts the dialog.
     void Confirm(string action)
     {
         error = "";
         if (action == "Reject" && string.IsNullOrWhiteSpace(comment)) { error = "Enter a reason for rejection."; return; }
         confirm = action; show = true;
     }
+    // The dialog element is available to JavaScript only after Blazor renders it.
     protected override async Task OnAfterRenderAsync(bool first)
     {
         if (show) { show = false; await JS.InvokeVoidAsync("showReview", dialog); }
     }
+    // Dispatch the confirmed action and reload the workspace before showing its result.
     async Task Commit()
     {
+        // Ignore repeated clicks while this component is waiting for the current operation.
         if (busy) return;
         busy = true;
         try

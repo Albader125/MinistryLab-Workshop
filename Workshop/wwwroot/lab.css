@@ -4,6 +4,7 @@
   font-weight: 100 900;
   font-display: swap;
 }
+/* Shared theme colors. Logical spacing properties follow the reading direction in both languages. */
 :root {
   --burgundy: #410f23;
   --ink: #30212a;
@@ -129,6 +130,7 @@ hr {
   border-top: 1px solid var(--line);
   margin: 20px 0;
 }
+/* The role selector pairs the workshop introduction with the participant choices. */
 .login {
   display: grid;
   grid-template-columns: 46% 1fr;
@@ -227,6 +229,7 @@ aside,
   margin-inline-start: auto;
   font-size: 11px;
 }
+/* Desktop sidebar and role navigation. Narrow screens use the menu button to show this panel. */
 aside {
   position: fixed;
   inset-block: 0;
@@ -350,6 +353,7 @@ dialog {
   box-shadow: 0 3px 7px #3d192509;
   min-width: 0;
 }
+/* Shared grid layouts for dashboard cards, content panels and paired fields. */
 .metrics,
 .split,
 .pair {
@@ -451,6 +455,7 @@ strong {
   font-weight: 600;
   padding: 3px 10px;
 }
+/* Keep wide reports scrollable within their cards on small screens. */
 .scroll {
   overflow: auto;
   border-radius: 0 0 16px 16px;
@@ -583,6 +588,7 @@ th:first-child {
 .legend span + span:before {
   background: #8a1538;
 }
+/* Each department row acts as a button that filters the dashboard. */
 .bar {
   width: 100%;
   display: grid;
@@ -597,6 +603,7 @@ th:first-child {
 .bar div {
   height: 15px;
 }
+/* The financial component supplies the category colors and angles. The centered inner circle holds the total. */
 .ring {
   width: 174px;
   height: 174px;
@@ -687,6 +694,7 @@ dialog .actions {
   width: 100%;
   z-index: 6;
 }
+/* Reduce the number of columns as the available workspace narrows. */
 @media (max-width: 1220px) {
   .split {
     grid-template-columns: minmax(0, 1fr);
@@ -698,6 +706,7 @@ dialog .actions {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Collapse the sidebar and stack the role selector on smaller screens. */
 @media (max-width: 900px) {
   aside {
     display: none;
@@ -1008,6 +1017,7 @@ aside button.active {
   color:#efcf9d;
   line-height:1.1;
 }
+/* Role links share alignment and spacing across the selector and sidebar. */
 .role, .switch {
   display:flex;
   justify-content:flex-start;

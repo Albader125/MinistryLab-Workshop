@@ -4,21 +4,25 @@ using System.ComponentModel.DataAnnotations;
 
 namespace MinistryLab.Services;
 
+/// <summary>Implements the workshop workflow against shared lists. Operations complete synchronously while the store is locked.</summary>
 public class InMemoryLedger(WorkshopStore store) : ILedger
 {
     private Balance Funds(Budget budget) =>
         FinancialRules.Calculate(budget, store.Requests, store.Payments);
 
+    /// <summary>Build a snapshot so components can render lists after the lock has been released.</summary>
     public Task<Workspace> Read(Viewer viewer)
     {
         lock (store.Gate)
         {
+            // Start with the budgets visible to this participant. The portal chooses the first year as its default.
             var lines = store.Budgets
                 .Where(b => viewer.Role == "Finance" || b.DepartmentId == viewer.DepartmentId)
                 .OrderByDescending(b => b.Year).ThenBy(b => b.Department)
                 .Select(b => new Line(b.Id, b.DepartmentId, b.Department, b.Year, Funds(b)))
                 .ToList();
 
+            // Employees see their own submissions. Approvers see requests across their assigned department.
             var requests = store.Requests
                 .Where(r => lines.Any(b => b.Id == r.BudgetId))
                 .Where(r => viewer.Role != "Employee" || r.Owner == viewer.Name)
@@ -32,6 +36,7 @@ public class InMemoryLedger(WorkshopStore store) : ILedger
         }
     }
 
+    /// <summary>Create a request using the participant and budget supplied by the workspace.</summary>
     public Task<int> Submit(Viewer viewer, int budgetId, Draft draft)
     {
         lock (store.Gate)
@@ -41,6 +46,7 @@ public class InMemoryLedger(WorkshopStore store) : ILedger
                 throw new UnauthorizedAccessException();
 
             FinancialRules.Validate(draft);
+            // The workshop only appends requests, so the next position provides a unique ID during this run.
             int id = store.Requests.Count + 1;
             var now = DateTimeOffset.UtcNow;
             store.Requests.Add(new Ticket(id, budgetId, budget.Department, viewer.Name, draft.Title,
@@ -50,12 +56,14 @@ public class InMemoryLedger(WorkshopStore store) : ILedger
         }
     }
 
+    // Translate the public request ID into a list position before replacing a record.
     private int FindRequest(int id)
     {
         var index = store.Requests.FindIndex(r => r.Id == id);
         return index >= 0 ? index : throw new ValidationException("Request not found.");
     }
 
+    /// <summary>Check the role, budget and latest request state together before recording the decision.</summary>
     public Task Decide(Viewer viewer, int id, Stage outcome, string comment)
     {
         lock (store.Gate)
@@ -68,11 +76,13 @@ public class InMemoryLedger(WorkshopStore store) : ILedger
 
             FinancialRules.ValidateDecision(request, outcome, comment, Funds(budget).Available);
             var decision = new Entry(viewer.Name, outcome, DateTimeOffset.UtcNow, comment.Trim());
+            // The record copy retains the original fields and appends an entry to a new history collection.
             store.Requests[index] = request with { Status = outcome, History = [.. request.History, decision] };
             return Task.CompletedTask;
         }
     }
 
+    /// <summary>Record the transaction and its audit details together so other tabs see a consistent snapshot.</summary>
     public Task Pay(Viewer viewer, int id)
     {
         lock (store.Gate)
@@ -85,6 +95,7 @@ public class InMemoryLedger(WorkshopStore store) : ILedger
             if (request.IsPaid)
                 throw new ValidationException("This request has already been paid.");
 
+            // Use Qatar local time to select the transaction date, including near midnight UTC.
             var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(3));
             store.Payments.Add(new Payment(request.BudgetId, DateOnly.FromDateTime(now.DateTime),
                 request.Title, request.Amount, id));

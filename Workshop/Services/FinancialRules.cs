@@ -3,11 +3,13 @@ using System.ComponentModel.DataAnnotations;
 
 namespace MinistryLab.Services;
 
+/// <summary>Shared calculations and validation used by the workshop workflow. These methods have no UI or storage dependencies.</summary>
 public static class FinancialRules
 {
     public static IEnumerable<Ticket> Commitments(IEnumerable<Ticket> requests) =>
         requests.Where(request => request.Status == Stage.Approved);
 
+    /// <summary>Build a summary for a single budget ID from the supplied records.</summary>
     public static Balance Calculate(Budget budget, IEnumerable<Ticket> requests, IEnumerable<Payment> payments)
     {
         var entries = requests.Where(r => r.BudgetId == budget.Id).ToList();
@@ -17,6 +19,7 @@ public static class FinancialRules
         return new Balance(budget.Allocation, actual, committed, pending);
     }
 
+    /// <summary>Normalize user input before applying model annotations and additional category and currency checks.</summary>
     public static void Validate(Draft draft)
     {
         draft.Title = draft.Title.Trim();
@@ -26,6 +29,7 @@ public static class FinancialRules
             throw new ValidationException("Select a listed category and use at most two decimal places.");
     }
 
+    /// <summary>Validate the decision against the latest request state and report failures to the caller as validation errors.</summary>
     public static void ValidateDecision(Ticket request, Stage outcome, string comment, decimal available)
     {
         if (request.Status != Stage.Pending)

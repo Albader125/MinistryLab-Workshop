@@ -2,13 +2,17 @@ using Microsoft.AspNetCore.Components;
 using System.Globalization;
 namespace MinistryLab.Localization;
 
+/// <summary>Shared base class for bilingual components. The surrounding layout passes the language down through a cascading value.</summary>
 public abstract class Localized : ComponentBase
 {
     [CascadingParameter] public bool Arabic { get; set; }
+    // English labels serve as lookup keys. Unrecognized text passes through unchanged.
     protected string T(string key) => Arabic ? Translations.GetValueOrDefault(key, key) : key;
+    // Convert timestamps to Qatar time before selecting the calendar day.
     protected string Date(DateTimeOffset value) => Day(value.ToOffset(TimeSpan.FromHours(3)).DateTime);
     protected string Day(DateTime value) => value.ToString("dd MMM yyyy", CultureInfo.GetCultureInfo(Arabic ? "ar-QA" : "en-GB"));
     protected string Time(DateTimeOffset value) => Date(value) + " · " + value.ToOffset(TimeSpan.FromHours(3)).ToString("HH:mm");
+    // Translate the generated sample sentence only when it matches the original template. Preserve free-form text.
     protected string Purpose(string text, string title, string department) =>
     Arabic && text == $"Provide {title.ToLowerInvariant()} for the {department} team to deliver its quarterly service plan."
     ? $"توفير {T(title)} لفريق {T(department)} لتنفيذ خطة الخدمات الفصلية." : text;

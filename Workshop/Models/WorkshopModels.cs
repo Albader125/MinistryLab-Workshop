@@ -2,13 +2,18 @@ using System.ComponentModel.DataAnnotations;
 
 namespace MinistryLab.Models;
 
+/// <summary>A fictional participant selected for the current workspace. Anyone can choose a role.</summary>
 public record Viewer(string Name, int DepartmentId, string Department, string Role);
 
+/// <summary>Each budget ID identifies one department and fiscal year. Monetary values use decimal QAR.</summary>
 public record Budget(int Id, int DepartmentId, string Department, int Year, decimal Allocation);
+/// <summary>An expenditure may come from a request or from the original set of historical transactions.</summary>
 public record Payment(int BudgetId, DateOnly Date, string Description, decimal Amount, int? RequisitionId = null);
 
+/// <summary>The decision recorded by the approval workflow.</summary>
 public enum Stage { Pending, Approved, Rejected }
 
+/// <summary>Editable form fields. The form and the ledger both use these validation attributes.</summary>
 public class Draft
 {
     public static readonly string[] Categories = ["Equipment", "Learning", "Operations", "Software", "Facilities"];
@@ -26,8 +31,10 @@ public class Draft
     public decimal Amount { get; set; }
 }
 
+/// <summary>One event in the request timeline, including the participant who performed it.</summary>
 public record Entry(string Actor, Stage Status, DateTimeOffset At, string Comment = "");
 
+/// <summary>A submitted request and its history. The ledger creates a new record when an action changes it.</summary>
 public record Ticket(int Id, int BudgetId, string Department, string Owner, string Title,
     string Purpose, string Category, decimal Amount, DateTimeOffset Submitted,
     Stage Status, IReadOnlyList<Entry> History, DateTimeOffset? PaidAt = null, string? PaidBy = null)
@@ -36,15 +43,19 @@ public record Ticket(int Id, int BudgetId, string Department, string Owner, stri
     public bool IsPaid => PaidAt.HasValue;
 }
 
+/// <summary>Financial totals for one budget or a group of budgets selected in the workspace.</summary>
 public record Balance(decimal Allocated, decimal Actual, decimal Committed, decimal Pending)
 {
     public decimal Available => Allocated - Actual - Committed;
     public decimal Utilization => Allocated == 0 ? 0 : Math.Round(100 * Actual / Allocated, 2);
 
+    /// <summary>Combine monetary amounts first so utilization reflects the relative sizes of the selected budgets.</summary>
     public static Balance Sum(IEnumerable<Balance> rows) => new(
         rows.Sum(x => x.Allocated), rows.Sum(x => x.Actual),
         rows.Sum(x => x.Committed), rows.Sum(x => x.Pending));
 }
 
+/// <summary>One row in the departmental summary, keyed by budget ID.</summary>
 public record Line(int Id, int DepartmentId, string Department, int Year, Balance Funds);
+/// <summary>The snapshot returned to the portal for the selected participant.</summary>
 public record Workspace(Viewer User, List<Line> Lines, List<Ticket> Tickets, List<Payment> Payments);

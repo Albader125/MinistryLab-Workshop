@@ -1,16 +1,20 @@
+@* The workspace markup lives here. Portal.razor.cs contains its event handlers and view state. *@
 @inherits Localized
 
 @page "/workspace/{Role}"
 @inject NavigationManager Navigation
+@* Start with a live circuit because initialization reads the browser language through JavaScript. *@
 @rendermode @(new InteractiveServerRenderMode(prerender:false))
 @inject ILedger Ledger
 @inject IJSRuntime JS
+@* Share the selected language with nested cards, forms and tables. *@
 <CascadingValue Value="Arabic">
     @if (data==null){
         <div class="loading" role="status">@T("Loading workspace…")</div>
     }
     else{
         <div class="shell">
+            @* Navigation comes from the Links property in the companion C# file. *@
             <aside class="@(open?"open":"")">
                 <Brand/>
                 <small>@T("WORKSPACE")</small>
@@ -75,6 +79,7 @@
                         <section class="card form">
                             <h2>@T("Request information")</h2>
                             <p>@T(User.Department) · @Date(DateTimeOffset.UtcNow) · @T("Reference assigned on submission")</p>
+                            @* Blazor validates the draft before opening the review dialog. The user can still cancel. *@
                             <EditForm novalidate Model="draft" OnValidSubmit='()=>Confirm("Submit")'>
                                 <DataAnnotationsValidator/>
                                 <Errors/>
@@ -142,6 +147,7 @@
                         </div>
                     }
                     else if(Finance && tab is "Dashboard" or "Reports" or "Expenditures"){
+                        @* The child component receives filtered data and calls back to the portal when the user selects a department or request. *@
                         <Financial Lines="Lines" Tickets="Tickets" Payments="Payments" Tab="@tab" Year="year" Department="department" Choose="d=>department=d" View="Details"/>
                     }
                     else{
@@ -182,6 +188,7 @@
                     </main>
                 </div>
             </div>
+            @* One dialog serves all workflow actions. Commit runs only when the confirmation button is pressed. *@
             @if (confirm!=""){
                 <dialog @ref="dialog" @oncancel='()=>confirm=""'>
                     <h2>@T(confirm=="Payment"?"Confirm payment?":confirm+" request?")</h2>
