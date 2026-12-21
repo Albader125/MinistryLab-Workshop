@@ -13,4 +13,6 @@ public interface ILedger
     Task Decide(Viewer viewer, int id, Stage outcome, string comment);
     /// <summary>Record a full payment for a request selected by the finance officer.</summary>
     Task Pay(Viewer viewer, int id);
+    /// <summary>Move allocation between two departmental budgets in the same fiscal year.</summary>
+    Task Transfer(Viewer viewer, TransferDraft transfer);
 }

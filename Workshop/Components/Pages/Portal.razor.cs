@@ -29,6 +29,7 @@ public partial class Portal
     string tab = "Dashboard", previous = "Dashboard", message = "", error = "", comment = "", confirm = "";
     ElementReference dialog;
     Draft draft = new();
+    TransferDraft transferDraft = new();
     string Heading => tab != "Dashboard" ? tab : Employee ? (Arabic ? "مرحبًا، " : "Welcome, ") + User.Name.Split(' ')[0] : Approver ? "Approval dashboard" : "Financial dashboard";
     // The sidebar enumerates these links. Each tuple pairs a navigation label with an icon name.
     IEnumerable<(string Name, string Icon)> Links
@@ -42,6 +43,7 @@ public partial class Portal
             {
                 yield return ("Expenditures", "receipt");
                 yield return ("Reports", "chart-column");
+                yield return ("Budget transfers", "right-left");
             }
         }
     }
@@ -51,6 +53,12 @@ public partial class Portal
     Balance Funds => Balance.Sum(Lines.Select(b => b.Funds));
     List<Ticket> Tickets => data!.Tickets.Where(t => Lines.Any(b => b.Id == t.BudgetId)).ToList();
     List<Payment> Payments => data!.Payments.Where(t => Lines.Any(b => b.Id == t.BudgetId)).ToList();
+    List<Line> TransferDepartments => data!.Lines.Where(b => b.Year == transferDraft.Year)
+        .DistinctBy(b => b.DepartmentId).OrderBy(b => b.Department).ToList();
+    Line? TransferSource => TransferDepartments.FirstOrDefault(b => b.DepartmentId == transferDraft.SourceDepartmentId);
+    List<BudgetTransfer> TransfersForYear => data!.Transfers.Where(t => t.Year == transferDraft.Year).ToList();
+    string TransferDepartment(int departmentId) =>
+        TransferDepartments.FirstOrDefault(b => b.DepartmentId == departmentId)?.Department ?? "";
     Ticket? Selected => data!.Tickets.Find(t => t.Id == id);
     // Restore the browser language and resolve the simulated participant before loading the first dashboard.
     protected override async Task OnInitializedAsync()
@@ -64,6 +72,7 @@ public partial class Portal
         participant = viewer;
         await Refresh();
         year = data!.Lines.First().Year;
+        transferDraft.Year = year;
     }
     // Read a fresh snapshot, including actions completed in other tabs.
     async Task Refresh()
@@ -78,6 +87,7 @@ public partial class Portal
         tab = name;
         comment = "";
         if (name == "New request") draft = new();
+        if (name == "Budget transfers") transferDraft.Year = year;
         await Refresh();
         await JS.InvokeVoidAsync("scrollTo", 0, 0);
     }
@@ -122,9 +132,20 @@ public partial class Portal
             {
                 await Ledger.Pay(participant, id);
             }
+            else if (confirm == "Transfer")
+            {
+                await Ledger.Transfer(participant, transferDraft);
+                transferDraft = new TransferDraft { Year = transferDraft.Year };
+            }
             else await Ledger.Decide(participant, id, confirm == "Approve" ? Stage.Approved : Stage.Rejected, comment);
             await Refresh();
-            message = confirm == "Payment" ? "Payment recorded." : (confirm == "Submit" ? "Submitted for approval." : Selected!.Status.ToString());
+            message = confirm switch
+            {
+                "Payment" => "Payment recorded.",
+                "Submit" => "Submitted for approval.",
+                "Transfer" => "Budget transfer completed.",
+                _ => Selected!.Status.ToString()
+            };
             comment = "";
         }
         catch (ValidationException e) { await Refresh(); error = e.Message; }

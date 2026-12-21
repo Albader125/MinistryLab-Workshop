@@ -31,6 +31,24 @@ public class Draft
     public decimal Amount { get; set; }
 }
 
+/// <summary>Fields submitted by a finance officer to move allocation between two departmental budgets.</summary>
+public class TransferDraft
+{
+    public int Year { get; set; }
+    public int SourceDepartmentId { get; set; }
+    public int DestinationDepartmentId { get; set; }
+
+    [Range(typeof(decimal), "0.01", "999999999.99", ParseLimitsInInvariantCulture = true)]
+    public decimal Amount { get; set; }
+
+    [Required, StringLength(500, MinimumLength = 5)]
+    public string Reason { get; set; } = "";
+}
+
+/// <summary>A completed reallocation between departments in one fiscal year.</summary>
+public record BudgetTransfer(int Id, int Year, string SourceDepartment, string DestinationDepartment,
+    decimal Amount, string Reason, DateTimeOffset At);
+
 /// <summary>One event in the request timeline, including the participant who performed it.</summary>
 public record Entry(string Actor, Stage Status, DateTimeOffset At, string Comment = "");
 
@@ -58,4 +76,5 @@ public record Balance(decimal Allocated, decimal Actual, decimal Committed, deci
 /// <summary>One row in the departmental summary, keyed by budget ID.</summary>
 public record Line(int Id, int DepartmentId, string Department, int Year, Balance Funds);
 /// <summary>The snapshot returned to the portal for the selected participant.</summary>
-public record Workspace(Viewer User, List<Line> Lines, List<Ticket> Tickets, List<Payment> Payments);
+public record Workspace(Viewer User, List<Line> Lines, List<Ticket> Tickets, List<Payment> Payments,
+    List<BudgetTransfer> Transfers);

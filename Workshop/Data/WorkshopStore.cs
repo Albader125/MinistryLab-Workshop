@@ -10,6 +10,7 @@ public class WorkshopStore
     internal List<Budget> Budgets { get; } = [];
     internal List<Ticket> Requests { get; } = [];
     internal List<Payment> Payments { get; } = [];
+    internal List<BudgetTransfer> Transfers { get; } = [];
 
     /// <summary>Populate once when dependency injection first creates the singleton.</summary>
     public WorkshopStore() => SampleData.Populate(this);

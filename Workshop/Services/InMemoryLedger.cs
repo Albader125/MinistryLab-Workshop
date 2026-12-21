@@ -31,8 +31,11 @@ public class InMemoryLedger(WorkshopStore store) : ILedger
             var payments = viewer.Role == "Finance"
                 ? store.Payments.OrderByDescending(p => p.Date).ThenByDescending(p => p.RequisitionId).ToList()
                 : [];
+            var transfers = viewer.Role == "Finance"
+                ? store.Transfers.OrderByDescending(t => t.At).ToList()
+                : [];
 
-            return Task.FromResult(new Workspace(viewer, lines, requests, payments));
+            return Task.FromResult(new Workspace(viewer, lines, requests, payments, transfers));
         }
     }
 
@@ -100,6 +103,33 @@ public class InMemoryLedger(WorkshopStore store) : ILedger
             store.Payments.Add(new Payment(request.BudgetId, DateOnly.FromDateTime(now.DateTime),
                 request.Title, request.Amount, id));
             store.Requests[index] = request with { PaidAt = now, PaidBy = viewer.Name };
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Validate and apply both sides of a transfer while holding the shared store lock.</summary>
+    public Task Transfer(Viewer viewer, TransferDraft transfer)
+    {
+        lock (store.Gate)
+        {
+            if (viewer.Role != "Finance") throw new UnauthorizedAccessException();
+
+            int sourceIndex = store.Budgets.FindIndex(b =>
+                b.Year == transfer.Year && b.DepartmentId == transfer.SourceDepartmentId);
+            int destinationIndex = store.Budgets.FindIndex(b =>
+                b.Year == transfer.Year && b.DepartmentId == transfer.DestinationDepartmentId);
+            if (sourceIndex < 0 || destinationIndex < 0)
+                throw new ValidationException("Select departments with budgets in the chosen fiscal year.");
+
+            var source = store.Budgets[sourceIndex];
+            var destination = store.Budgets[destinationIndex];
+            FinancialRules.ValidateTransfer(transfer, Funds(source).Available);
+
+            var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(3));
+            store.Budgets[sourceIndex] = source with { Allocation = source.Allocation - transfer.Amount };
+            store.Budgets[destinationIndex] = destination with { Allocation = destination.Allocation + transfer.Amount };
+            store.Transfers.Add(new BudgetTransfer(store.Transfers.Count + 1, transfer.Year,
+                source.Department, destination.Department, transfer.Amount, transfer.Reason, now));
             return Task.CompletedTask;
         }
     }

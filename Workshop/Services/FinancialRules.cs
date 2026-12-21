@@ -40,4 +40,17 @@ public static class FinancialRules
         if (outcome == Stage.Approved && request.Amount > available)
             throw new ValidationException("Insufficient available budget. This request remains pending.");
     }
+
+    /// <summary>Normalize and validate a reallocation against the source budget's current available balance.</summary>
+    public static void ValidateTransfer(TransferDraft transfer, decimal sourceAvailable)
+    {
+        transfer.Reason = transfer.Reason.Trim();
+        Validator.ValidateObject(transfer, new ValidationContext(transfer), true);
+        if (transfer.SourceDepartmentId == transfer.DestinationDepartmentId)
+            throw new ValidationException("Choose two different departments for the transfer.");
+        if (decimal.Round(transfer.Amount, 2) != transfer.Amount)
+            throw new ValidationException("Use no more than two decimal places for the transfer amount.");
+        if (transfer.Amount > sourceAvailable)
+            throw new ValidationException("Transfer amount exceeds the source department's available balance.");
+    }
 }

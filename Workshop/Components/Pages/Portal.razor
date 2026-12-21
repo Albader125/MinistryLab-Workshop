@@ -47,7 +47,7 @@
                         </div>
                         <div class="actions">
                             @if (tab!="Details"){
-                                @if (Finance){
+                                @if (Finance && tab!="Budget transfers"){
                                     <select aria-label="@T("Department")" @bind="department">
                                         <option value="0">@T("All departments")</option>
                                         @foreach (var d in data.Lines.DistinctBy(b=>b.DepartmentId)){
@@ -55,11 +55,13 @@
                                         }
                                     </select>
                                 }
-                                <select aria-label="@T("Fiscal year")" @bind="year">
-                                    @foreach (var y in data.Lines.Select(b=>b.Year).Distinct()){
-                                        <option value="@y">@T("FY") @y</option>
-                                    }
-                                </select>
+                                @if (tab!="Budget transfers"){
+                                    <select aria-label="@T("Fiscal year")" @bind="year">
+                                        @foreach (var y in data.Lines.Select(b=>b.Year).Distinct()){
+                                            <option value="@y">@T("FY") @y</option>
+                                        }
+                                    </select>
+                                }
                                 @if (Employee && tab!="New request"){
                                     <button class="primary" @onclick='()=>Go("New request")'><i class="fa-solid fa-plus"></i> @T("New request")</button>
                                 }
@@ -67,7 +69,10 @@
                         </div>
                     </div>
                     @if (message!=""){
-                        <div role="status" class="success">@Selected?.Reference · @T(message)</div>
+                        <div role="status" class="success">
+                            @if (Selected is {} selected){<span>@selected.Reference · </span>}
+                            @T(message)
+                        </div>
                     }
                     @if (error!=""){
                         <div role="alert" class="error">@T(error)</div>
@@ -99,6 +104,58 @@
                                     <button type="button" @onclick='()=>Go("Requests")'>@T("Cancel")</button>
                                 </div>
                             </EditForm>
+                        </section>
+                    }
+                    else if(Finance && tab=="Budget transfers"){
+                        <section class="card form">
+                            <h2>@T("Create budget transfer")</h2>
+                            <EditForm novalidate Model="transferDraft" OnValidSubmit='()=>Confirm("Transfer")'>
+                                <DataAnnotationsValidator/>
+                                <Errors/>
+                                <div class="pair">
+                                    <label>@T("Fiscal year")<InputSelect @bind-Value="transferDraft.Year">
+                                        @foreach (var y in data.Lines.Select(b=>b.Year).Distinct()){
+                                            <option value="@y">@T("FY") @y</option>
+                                        }
+                                    </InputSelect></label>
+                                    <label>@T("Amount (QAR)")<InputNumber @bind-Value="transferDraft.Amount" min="0.01" step="0.01" required/></label>
+                                </div>
+                                <div class="pair">
+                                    <label>@T("Source department")<InputSelect @bind-Value="transferDraft.SourceDepartmentId" required>
+                                        <option value="0">@T("Select source department")</option>
+                                        @foreach (var d in TransferDepartments){
+                                            <option value="@d.DepartmentId">@T(d.Department)</option>
+                                        }
+                                    </InputSelect></label>
+                                    <label>@T("Destination department")<InputSelect @bind-Value="transferDraft.DestinationDepartmentId" required>
+                                        <option value="0">@T("Select destination department")</option>
+                                        @foreach (var d in TransferDepartments){
+                                            <option value="@d.DepartmentId">@T(d.Department)</option>
+                                        }
+                                    </InputSelect></label>
+                                </div>
+                                @if (TransferSource is {} source){
+                                    <p>@T("Source available balance") · @T("QAR") @Money(source.Funds.Available)</p>
+                                }
+                                <label>@T("Reason for transfer")<InputTextArea @bind-Value="transferDraft.Reason" rows="4" minlength="5" maxlength="500" required placeholder="@T("Explain why this reallocation is needed.")"/></label>
+                                <div class="actions">
+                                    <button class="primary">@T("Review transfer")</button>
+                                </div>
+                            </EditForm>
+                        </section>
+                        <section class="card table">
+                            <div class="row top"><h2>@T("Transfer history") · @T("FY") @transferDraft.Year</h2><span class="count">@TransfersForYear.Count</span></div>
+                            <div class="scroll">
+                                <table>
+                                    <thead><tr><th>@T("Date")</th><th>@T("Source department")</th><th>@T("Destination department")</th><th>@T("Amount (QAR)")</th><th>@T("Reason for transfer")</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var transfer in TransfersForYear){
+                                            <tr><td>@Date(transfer.At)</td><td>@T(transfer.SourceDepartment)</td><td>@T(transfer.DestinationDepartment)</td><td><b>@Money(transfer.Amount)</b></td><td class="wrap">@T(transfer.Reason)</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                @if (TransfersForYear.Count==0){<div class="empty">@T("No transfers recorded for this fiscal year.")</div>}
+                            </div>
                         </section>
                     }
                     else if(tab=="Details" && Selected is {} r){
@@ -191,12 +248,17 @@
             @* One dialog serves all workflow actions. Commit runs only when the confirmation button is pressed. *@
             @if (confirm!=""){
                 <dialog @ref="dialog" @oncancel='()=>confirm=""'>
-                    <h2>@T(confirm=="Payment"?"Confirm payment?":confirm+" request?")</h2>
-                    <p>@T(confirm=="Submit"?draft.Title:Selected!.Title) · @T("QAR") @Money(confirm=="Submit"?draft.Amount:Selected!.Amount) · @T("FY") @year</p>
-                    @if (confirm=="Payment"){
-                        <p>@Selected!.Reference · @T(Selected.Department)</p>
-                        <p>@T("Record this payment?")</p>
-                    }else{<p class="wrap">@comment</p>}
+                    <h2>@T(confirm=="Payment"?"Confirm payment?":confirm=="Transfer"?"Confirm budget transfer?":confirm+" request?")</h2>
+                    @if (confirm=="Transfer"){
+                        <p>@T(TransferDepartment(transferDraft.SourceDepartmentId)) → @T(TransferDepartment(transferDraft.DestinationDepartmentId)) · @T("QAR") @Money(transferDraft.Amount) · @T("FY") @transferDraft.Year</p>
+                        <p class="wrap">@transferDraft.Reason</p>
+                    }else{
+                        <p>@T(confirm=="Submit"?draft.Title:Selected!.Title) · @T("QAR") @Money(confirm=="Submit"?draft.Amount:Selected!.Amount) · @T("FY") @year</p>
+                        @if (confirm=="Payment"){
+                            <p>@Selected!.Reference · @T(Selected.Department)</p>
+                            <p>@T("Record this payment?")</p>
+                        }else{<p class="wrap">@comment</p>}
+                    }
                     <div class="actions">
                         <button disabled="@busy" class="primary" @onclick="Commit">@T("Confirm "+confirm.ToLowerInvariant())</button>
                         <button disabled="@busy" @onclick='()=>confirm=""'>@T("Cancel")</button>
