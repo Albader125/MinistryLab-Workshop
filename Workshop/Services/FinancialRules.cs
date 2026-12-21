@@ -7,7 +7,7 @@ namespace MinistryLab.Services;
 public static class FinancialRules
 {
     public static IEnumerable<Ticket> Commitments(IEnumerable<Ticket> requests) =>
-        requests.Where(request => request.Status == Stage.Approved);
+        requests.Where(request => request.Status == Stage.Approved && !request.IsPaid);
 
     /// <summary>Build a summary for a single budget ID from the supplied records.</summary>
     public static Balance Calculate(Budget budget, IEnumerable<Ticket> requests, IEnumerable<Payment> payments)
