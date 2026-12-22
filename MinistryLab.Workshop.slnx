@@ -1,3 +1,11 @@
 <Solution>
-  <Project Path="Workshop/MinistryLab.Workshop.csproj" />
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Default" />
+    <BuildType Name="Release" />
+  </Configurations>
+  <Project Path="Workshop/MinistryLab.Workshop.csproj">
+    <BuildType Solution="Default|*" Project="Release" />
+    <Build Solution="Default|*" Project="false" />
+  </Project>
 </Solution>

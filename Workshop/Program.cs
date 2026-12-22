@@ -1,16 +1,27 @@
+using Microsoft.EntityFrameworkCore;
 using MinistryLab.Components;
 using MinistryLab.Data;
+using MinistryLab.Database;
 using MinistryLab.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 // Interactive Server runs component event handlers in ASP.NET Core and sends UI updates to the browser.
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-// All browser tabs share one store for the lifetime of the application process.
-builder.Services.AddSingleton<WorkshopStore>();
-// Each Blazor circuit gets its own ledger service. Change this registration to swap the storage implementation.
-builder.Services.AddScoped<ILedger, InMemoryLedger>();
+var connectionString = builder.Configuration.GetConnectionString("MinistryLab")
+    ?? throw new InvalidOperationException("Connection string 'MinistryLab' is required.");
+builder.Services.AddDbContextFactory<WorkshopDbContext>(options => options.UseSqlServer(connectionString));
+// Each Blazor circuit gets a database-backed ledger scoped to its dependency-injection scope.
+builder.Services.AddScoped<ILedger, EfLedger>();
 
 var app = builder.Build();
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<WorkshopDbContext>();
+    if (!await db.Database.CanConnectAsync())
+        throw new InvalidOperationException("Cannot connect to MinistryLab. Verify the SQL Server instance and database settings.");
+    await DatabaseSeeder.SeedAsync(db);
+}
+
 app.UseAntiforgery();
 app.MapStaticAssets();
 // The browser downloads CSV through a normal HTTP request, independently of the interactive circuit.

@@ -16,11 +16,11 @@ The role selector is a classroom simulation. Anyone can select any role. There i
 - **Approver** — Sami Mansour reviews requests for the same department, records comments and approves or rejects them.
 - **Finance Officer** — Leila Rahim reviews department dashboards, records payments, inspects transactions and exports a budget summary as CSV.
 
-The initial data covers six departments and fiscal years 2025 and 2026. All tabs in one running application share the same in-memory data. Use the refresh icon to see changes from another tab. Switching roles or reloading a page preserves changes. **Stop debugging and press F5 again to reset the example data.**
+The initial data covers six departments and fiscal years 2025 and 2026. All tabs and app restarts share the same SQL data. Use the refresh icon to see changes from another tab. Switching roles or reloading a page preserves changes. Sample rows are seeded only once and are not reset when the app restarts.
 
 ## Project map
 
-The project uses ASP.NET Core Blazor with Interactive Server rendering. No database, credentials, external APIs or additional configuration are required.
+The project uses ASP.NET Core Blazor with Interactive Server rendering and EF Core 10 with SQL Server. Run `Workshop/Database/schema.sql` once to create the database objects, then configure a reachable SQL Server connection in `ConnectionStrings:MinistryLab`. The checked-in setting targets local SQL Express with Windows authentication. On first start, the app seeds the original sample data if the Department table is empty. `Workshop/Database` contains the schema and ER diagram.
 
 | Location inside Workshop | What to explore |
 | --- | --- |
@@ -29,7 +29,8 @@ The project uses ASP.NET Core Blazor with Interactive Server rendering. No datab
 | `Components` and `Components/Layout` | Shared tables, charts, financial cards and branding |
 | `Models` | Requests, transactions, budgets and workspace data |
 | `Services` | Ledger interface, business rules, workflow operations and CSV export |
-| `Data` | Shared in-memory store and initial sample records |
+| `Data` | EF Core database context and participant selections |
+| `Database` | SQL Server schema, ER diagram and initial sample-data seeder |
 | `Localization` | English and Arabic interface text and date formatting |
 | `wwwroot` | Styles, language and dialog helpers, local Inter, Cairo and Font Awesome assets and licenses |
 
