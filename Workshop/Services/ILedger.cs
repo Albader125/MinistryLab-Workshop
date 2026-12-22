@@ -1,6 +1,9 @@
+using System.ComponentModel.DataAnnotations;
 using MinistryLab.Models;
 
 namespace MinistryLab.Services;
+
+public sealed class LedgerNotFoundException(string message) : ValidationException(message);
 
 /// <summary>The portal and CSV endpoint use this contract. Task results also allow an implementation that reads data asynchronously.</summary>
 public interface ILedger

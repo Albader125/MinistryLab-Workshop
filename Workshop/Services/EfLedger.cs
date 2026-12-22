@@ -184,7 +184,7 @@ public sealed class EfLedger(IDbContextFactory<WorkshopDbContext> contextFactory
             .Include(r => r.Owner)
             .Include(r => r.History).ThenInclude(h => h.Actor)
             .SingleOrDefaultAsync(r => r.RequestId == id);
-        return request ?? throw new ValidationException("Request not found.");
+        return request ?? throw new LedgerNotFoundException("Request not found.");
     }
 
     private static async Task<PersonEntity> FindPerson(WorkshopDbContext db, Viewer viewer, string role)

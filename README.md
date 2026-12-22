@@ -36,3 +36,20 @@ The project uses ASP.NET Core Blazor with Interactive Server rendering and EF Co
 
 To trace a user action, start in `Portal.razor`, follow the event handler in `Portal.razor.cs` and find its ledger call. The UI depends on `ILedger`. The implementation is selected in `Program.cs`.
 
+## REST API
+
+The JSON API is available under `/api/v1`. Run the app with the Development environment and open `http://localhost:5289/swagger` in Chrome to browse the interactive Swagger UI; expand an endpoint, choose **Try it out**, and execute GET or POST calls. The generated OpenAPI document is at `/swagger/v1/swagger.json`. Swagger UI is enabled only in Development. The API uses the same `ILedger` workflows and SQL data as the Blazor UI. The route's role selects one of the same fictional participants shown by `GET /api/v1/participants` (Employee, Approver or Finance); this is a training simulation, **not authentication or access control**. Do not expose it to untrusted users or use real financial data.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/api/v1/participants` | List the simulated participants |
+| `GET` | `/api/v1/{role}/workspace` | Load the role's workspace snapshot |
+| `GET` | `/api/v1/{role}/requests` | List requests visible to that participant |
+| `GET` | `/api/v1/{role}/requests/{id}` | Get a visible request |
+| `POST` | `/api/v1/Employee/requests` | Submit a request with `{ "budgetId": 1, "draft": { "title": "...", "purpose": "...", "category": "Learning", "amount": 250 } }` |
+| `POST` | `/api/v1/Approver/requests/{id}/decisions` | Decide with `{ "outcome": "Approved", "comment": "..." }` or outcome `Rejected` |
+| `POST` | `/api/v1/Finance/requests/{id}/payment` | Record payment for an approved request |
+| `POST` | `/api/v1/Finance/budget-transfers` | Transfer allocation using `TransferDraft` fields (`year`, `sourceDepartmentId`, `destinationDepartmentId`, `amount`, `reason`) |
+
+Successful request submissions return `201 Created` with a request reference. Decisions, payments and transfers return `204 No Content`; invalid actions return `400`, missing requests return `404`, and permission failures return `403`. For example, call `GET http://localhost:5289/api/v1/Employee/workspace` while the app is running. API requests use JSON and the same database configuration as the web app.
+
