@@ -14,7 +14,20 @@
     <body>
         @* The router selects the page whose route matches the URL. The language value is available to its descendants. *@
         <CascadingValue Value="IsArabic"><Router AppAssembly="typeof(App).Assembly">
-            <Found Context="route"><RouteView RouteData="route"/></Found>
+            <Found Context="route">
+                <AuthorizeRouteView RouteData="route">
+                    <NotAuthorized Context="authState">
+                        @if (authState.User.Identity?.IsAuthenticated == true)
+                        {
+                            <div class="login"><main><h1>Access denied</h1><p>Your account is not authorized to view this page.</p><a href="/forbidden">Continue</a></main></div>
+                        }
+                        else
+                        {
+                            <div class="login"><main><h1>Sign in required</h1><p>Sign in with your staff account to continue.</p><a href="/account/login">Sign in</a></main></div>
+                        }
+                    </NotAuthorized>
+                </AuthorizeRouteView>
+            </Found>
         </Router></CascadingValue>
         <div id="blazor-error-ui" role="alert">@(IsArabic?"انقطع الاتصال":"Connection interrupted.") <a href="/">@(IsArabic?"إعادة تحميل":"Reload workspace")</a>
         </div>

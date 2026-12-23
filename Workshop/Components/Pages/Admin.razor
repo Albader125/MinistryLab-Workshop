@@ -1,0 +1,185 @@
+@page "/admin"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IDbContextFactory<WorkshopDbContext> WorkshopContexts
+@inject IDbContextFactory<WorkshopIdentityDbContext> IdentityContexts
+@inject UserManager<ApplicationUser> UserManager
+
+<PageTitle>Administration · MinistryLab</PageTitle>
+<div class="login">
+    <main>
+        <section class="sign">
+            <a href="/">← MinistryLab</a>
+            <h1>Administration</h1>
+            <p>Create sign-in accounts for existing staff. Each account is permanently linked to the staff member's existing department and role.</p>
+            @if (!string.IsNullOrWhiteSpace(message))
+            {
+                <p role="status" class="success">@message</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(error))
+            {
+                <p role="alert" class="error">@error</p>
+            }
+            <EditForm Model="form" OnValidSubmit="CreateAccount">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <label>Staff member
+                    <InputSelect @bind-Value="form.PersonId" required>
+                        <option value="0">Select a staff member</option>
+                        @foreach (var person in availablePeople)
+                        {
+                            <option value="@person.Id">@person.Name · @person.Department · @person.Role</option>
+                        }
+                    </InputSelect>
+                </label>
+                <label>Email
+                    <InputText @bind-Value="form.Email" type="email" autocomplete="off" required maxlength="256" />
+                </label>
+                <label>Temporary password
+                    <InputText @bind-Value="form.Password" type="password" autocomplete="new-password" required />
+                </label>
+                <label>Confirm password
+                    <InputText @bind-Value="form.ConfirmPassword" type="password" autocomplete="new-password" required />
+                </label>
+                <button class="primary" type="submit" disabled="@busy">@(busy ? "Creating…" : "Create account")</button>
+            </EditForm>
+        </section>
+        <section class="sign">
+            <h2>Staff accounts</h2>
+            @if (accounts.Count == 0)
+            {
+                <p>No staff accounts have been provisioned yet.</p>
+            }
+            else
+            {
+                <div class="scroll"><table><thead><tr><th>Staff member</th><th>Email</th><th>Department</th><th>Role</th></tr></thead><tbody>
+                @foreach (var account in accounts)
+                {
+                    <tr><td>@account.Name</td><td>@account.Email</td><td>@account.Department</td><td>@account.Role</td></tr>
+                }
+                </tbody></table></div>
+            }
+        </section>
+        <form method="post" action="/account/logout"><AntiforgeryToken /><button type="submit">Sign out</button></form>
+    </main>
+</div>
+
+@code {
+    private readonly AccountForm form = new();
+    private List<PersonOption> availablePeople = [];
+    private List<AccountRow> accounts = [];
+    private string message = "";
+    private string error = "";
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() => await LoadAccounts();
+
+    private async Task LoadAccounts()
+    {
+        await using var db = await WorkshopContexts.CreateDbContextAsync();
+        var people = await db.People.AsNoTracking().Include(person => person.Department)
+            .OrderBy(person => person.Department.Name).ThenBy(person => person.Name).ToListAsync();
+        await using var identityDb = await IdentityContexts.CreateDbContextAsync();
+        var linkedIds = await identityDb.Users.AsNoTracking().Where(user => user.PersonId != null)
+            .Select(user => user.PersonId!.Value).ToListAsync();
+        availablePeople = people.Where(person => !linkedIds.Contains(person.PersonId))
+            .Select(person => new PersonOption(person.PersonId, person.Name, person.Department.Name, person.Role)).ToList();
+
+        var linkedAccounts = await identityDb.Users.AsNoTracking().Where(user => user.PersonId != null)
+            .OrderBy(user => user.Email).ToListAsync();
+        accounts = linkedAccounts.Select(user =>
+        {
+            var person = people.Single(row => row.PersonId == user.PersonId);
+            return new AccountRow(person.Name, user.Email ?? "", person.Department.Name, person.Role);
+        }).ToList();
+    }
+
+    private async Task CreateAccount()
+    {
+        error = message = "";
+        if (form.Password != form.ConfirmPassword)
+        {
+            error = "Passwords do not match.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await using var db = await WorkshopContexts.CreateDbContextAsync();
+            var person = await db.People.AsNoTracking().Include(row => row.Department)
+                .SingleOrDefaultAsync(row => row.PersonId == form.PersonId);
+            if (person is null || person.Role is not ("Employee" or "Approver" or "Finance"))
+            {
+                error = "Select a valid staff member with an assigned department and role.";
+                return;
+            }
+
+            await using var identityDb = await IdentityContexts.CreateDbContextAsync();
+            if (await identityDb.Users.AnyAsync(user => user.PersonId == person.PersonId))
+            {
+                error = "This staff member already has a sign-in account.";
+                await LoadAccounts();
+                return;
+            }
+
+            var user = new ApplicationUser
+            {
+                UserName = form.Email.Trim(),
+                Email = form.Email.Trim(),
+                EmailConfirmed = true,
+                PersonId = person.PersonId
+            };
+            var created = await UserManager.CreateAsync(user, form.Password);
+            if (!created.Succeeded)
+            {
+                error = string.Join(" ", created.Errors.Select(identityError => identityError.Description));
+                return;
+            }
+
+            var roleResult = await UserManager.AddToRoleAsync(user, person.Role);
+            if (!roleResult.Succeeded)
+            {
+                var removed = await UserManager.DeleteAsync(user);
+                error = string.Join(" ", roleResult.Errors.Select(identityError => identityError.Description));
+                if (!removed.Succeeded)
+                    error += " Account cleanup also failed: " + string.Join(" ", removed.Errors.Select(identityError => identityError.Description));
+                return;
+            }
+
+            message = $"Account created for {person.Name} ({person.Role}, {person.Department.Name}).";
+            form.Reset();
+            await LoadAccounts();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private sealed class AccountForm
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "Select a staff member.")]
+        public int PersonId { get; set; }
+
+        [Required, EmailAddress, StringLength(256)]
+        public string Email { get; set; } = "";
+
+        [Required, StringLength(128, MinimumLength = 12)]
+        public string Password { get; set; } = "";
+
+        [Required]
+        public string ConfirmPassword { get; set; } = "";
+
+        public void Reset()
+        {
+            PersonId = 0;
+            Email = "";
+            Password = "";
+            ConfirmPassword = "";
+        }
+    }
+
+    private sealed record PersonOption(int Id, string Name, string Department, string Role);
+    private sealed record AccountRow(string Name, string Email, string Department, string Role);
+}

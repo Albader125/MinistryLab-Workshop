@@ -1,4 +1,3 @@
-using MinistryLab.Data;
 using MinistryLab.Models;
 namespace MinistryLab.Services;
 
@@ -6,9 +5,12 @@ namespace MinistryLab.Services;
 public static class SummaryExport
 {
     /// <summary>Read the year and department from the download URL. Department zero includes all departments.</summary>
-    public static async Task<IResult> Download(int year, int department, ILedger ledger)
+    public static async Task<IResult> Download(int year, int department, HttpContext context,
+        CurrentParticipant current, ILedger ledger)
     {
-        var data = await ledger.Read(SampleData.Finance);
+        var viewer = await current.Resolve(context.User);
+        if (viewer is null || viewer.Role != "Finance") return Results.Forbid();
+        var data = await ledger.Read(viewer);
         var rows = data.Lines.Where(b => b.Year == year && (department == 0 || b.DepartmentId == department)).ToList();
         // Use invariant numeric formatting so decimal separators do not depend on the computer language.
         string Row(string name, Balance b) => FormattableString.Invariant(

@@ -81,4 +81,4 @@ erDiagram
 - Request payment audit fields preserve the app's `PaidAt` and `PaidBy` fields. `PaidAt` and `PaidByPersonId` must either both be set or both be null.
 - SQL definition: [`schema.sql`](schema.sql).
 
-The web app uses EF Core 10 with SQL Server and persists workflow changes to MinistryLab. On startup, it inserts the original classroom sample records only when the Department table is empty; it does not overwrite existing data.
+The web app uses EF Core 10 with SQL Server and persists workflow changes to MinistryLab. On startup, it inserts the original classroom sample records only when the Department table is empty; it does not overwrite existing data. ASP.NET Core Identity is stored in separate `AspNet*` tables created by the Identity migration. A unique nullable `AspNetUsers.PersonId` foreign key links each staff login to an existing `Person`, preserving that person's department and role without modifying the existing workshop records. The bootstrap Admin account is the only account that is not linked to a `Person`.

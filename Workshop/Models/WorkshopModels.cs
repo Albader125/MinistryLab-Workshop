@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace MinistryLab.Models;
 
-/// <summary>A fictional participant selected for the current workspace. Anyone can choose a role.</summary>
+/// <summary>A staff member resolved from an authenticated account and its existing Person record.</summary>
 public record Viewer(string Name, int DepartmentId, string Department, string Role);
 
 /// <summary>Each budget ID identifies one department and fiscal year. Monetary values use decimal QAR.</summary>

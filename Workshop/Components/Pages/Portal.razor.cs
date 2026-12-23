@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using MinistryLab.Data;
+using MinistryLab.Services;
 using MinistryLab.Models;
 using System.ComponentModel.DataAnnotations;
 
@@ -17,8 +19,10 @@ public partial class Portal
     }
     // The first render shows a loading message until the ledger returns a workspace.
     Workspace? data;
-    // Blazor supplies this value from the role segment of the workspace URL.
+    // The path role is checked against the signed-in person's role before workspace data is loaded.
     [Parameter] public string Role { get; set; } = "";
+    [Inject] AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
+    [Inject] CurrentParticipant CurrentParticipant { get; set; } = null!;
     Viewer participant = null!;
     Viewer User => data!.User;
     bool Employee => User.Role == "Employee";
@@ -60,13 +64,20 @@ public partial class Portal
     string TransferDepartment(int departmentId) =>
         TransferDepartments.FirstOrDefault(b => b.DepartmentId == departmentId)?.Department ?? "";
     Ticket? Selected => data!.Tickets.Find(t => t.Id == id);
-    // Restore the browser language and resolve the simulated participant before loading the first dashboard.
+    // Restore the browser language and resolve the authenticated staff member before loading the dashboard.
     protected override async Task OnInitializedAsync()
     {
         Arabic = await JS.InvokeAsync<bool>("isArabic");
-        if (SampleData.ForRole(Role) is not { } viewer)
+        var authentication = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var viewer = await CurrentParticipant.Resolve(authentication.User);
+        if (viewer is null)
         {
-            Navigation.NavigateTo("/", forceLoad: true);
+            Navigation.NavigateTo("/admin", forceLoad: true);
+            return;
+        }
+        if (!string.Equals(Role, viewer.Role, StringComparison.Ordinal))
+        {
+            Navigation.NavigateTo($"/workspace/{viewer.Role}", forceLoad: true);
             return;
         }
         participant = viewer;

@@ -18,11 +18,8 @@ public abstract class Localized : ComponentBase
     ? $"توفير {T(title)} لفريق {T(department)} لتنفيذ خطة الخدمات الفصلية." : text;
     private static readonly Dictionary<string, string> Translations = new()
     {
-        ["Choose a role"] = "اختر دورك",
-        ["Select a fictional participant to explore their workspace."] = "اختر شخصية افتراضية لاستكشاف مساحة عملها.",
-        ["Training simulation only. Anyone can switch roles. No authentication or access control is provided."] = "محاكاة للتدريب فقط. يمكن لأي شخص تبديل الأدوار دون التحقق من الهوية أو تقييد الوصول.",
-        ["Simulated role · Training only"] = "محاكاة للتدريب فقط",
-        ["Switch role"] = "تبديل الدور",
+        ["Authenticated staff · Training only"] = "موظفون مصادق عليهم · بيئة تدريبية",
+        ["Home"] = "الرئيسية",
         ["Record this payment?"] = "هل تريد تسجيل عملية الصرف؟",
         ["Payment status"] = "حالة الصرف",
         ["All payment statuses"] = "جميع حالات الصرف",

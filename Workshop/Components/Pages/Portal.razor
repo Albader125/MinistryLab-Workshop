@@ -2,6 +2,7 @@
 @inherits Localized
 
 @page "/workspace/{Role}"
+@attribute [Authorize]
 @inject NavigationManager Navigation
 @* Start with a live circuit because initialization reads the browser language through JavaScript. *@
 @rendermode @(new InteractiveServerRenderMode(prerender:false))
@@ -22,8 +23,8 @@
                     <button class="@(tab==link.Name?"active":"")" @onclick="()=>Go(link.Name)"><i class="fa-solid fa-@link.Icon"></i>@T(link.Name)</button>
                 }
                 <div class="foot">
-                    <div class="training"><i class="fa-solid fa-flask"></i> @T("Simulated role · Training only")</div>
-                    <a class="switch" href="/" data-enhance-nav="false"><i class="fa-solid fa-users"></i> @T("Switch role")</a>
+                    <div class="training"><i class="fa-solid fa-flask"></i> @T("Authenticated staff · Training only")</div>
+                    <a class="switch" href="/" data-enhance-nav="false"><i class="fa-solid fa-house"></i> @T("Home")</a>
                 </div>
             </aside>
             @if (open){
