@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using MinistryLab.Data;
 using MinistryLab.Models;
 
@@ -75,77 +76,85 @@ public sealed class EfLedger(IDbContextFactory<WorkshopDbContext> contextFactory
         if (owner is null) throw new UnauthorizedAccessException();
 
         var now = DateTimeOffset.UtcNow;
-        var request = new RequestEntity
+        var requestId = 0;
+        await InTransaction(db, async () =>
         {
-            BudgetId = budgetId,
-            OwnerPersonId = owner.PersonId,
-            Title = draft.Title,
-            Purpose = draft.Purpose,
-            Category = draft.Category,
-            Amount = draft.Amount,
-            SubmittedAt = now,
-            Status = nameof(Stage.Pending)
-        };
-        request.History.Add(new RequestHistoryEntity
-        {
-            ActorPersonId = owner.PersonId,
-            Status = nameof(Stage.Pending),
-            HappenedAt = now
-        });
-        db.Requests.Add(request);
-        await db.SaveChangesAsync();
-        return request.RequestId;
+            var request = new RequestEntity
+            {
+                BudgetId = budgetId,
+                OwnerPersonId = owner.PersonId,
+                Title = draft.Title,
+                Purpose = draft.Purpose,
+                Category = draft.Category,
+                Amount = draft.Amount,
+                SubmittedAt = now,
+                Status = nameof(Stage.Pending)
+            };
+            request.History.Add(new RequestHistoryEntity
+            {
+                ActorPersonId = owner.PersonId,
+                Status = nameof(Stage.Pending),
+                HappenedAt = now
+            });
+            db.Requests.Add(request);
+            await db.SaveChangesAsync();
+            requestId = request.RequestId;
+        }, () => db.Requests.AnyAsync(r => r.OwnerPersonId == owner.PersonId && r.SubmittedAt == now));
+        return requestId;
     }
 
     public async Task Decide(Viewer viewer, int id, Stage outcome, string comment)
     {
         await using var db = await contextFactory.CreateDbContextAsync();
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var request = await LoadRequest(db, id);
-        var budget = await db.Budgets.AsNoTracking().SingleAsync(b => b.BudgetId == request.BudgetId);
-        if (viewer.Role != "Approver" || viewer.DepartmentId != budget.DepartmentId || viewer.Name == request.Owner.Name)
-            throw new UnauthorizedAccessException();
-
-        var available = await Available(db, request.BudgetId, budget.Allocation);
-        FinancialRules.ValidateDecision(ToTicket(request), outcome, comment, available);
-        var actor = await FindPerson(db, viewer, "Approver");
-        request.Status = outcome.ToString();
-        request.History.Add(new RequestHistoryEntity
+        var now = DateTimeOffset.UtcNow;
+        await InTransaction(db, async () =>
         {
-            ActorPersonId = actor.PersonId,
-            Status = outcome.ToString(),
-            HappenedAt = DateTimeOffset.UtcNow,
-            Comment = comment.Trim()
-        });
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
+            var request = await LoadRequest(db, id);
+            var budget = await db.Budgets.AsNoTracking().SingleAsync(b => b.BudgetId == request.BudgetId);
+            if (viewer.Role != "Approver" || viewer.DepartmentId != budget.DepartmentId || viewer.Name == request.Owner.Name)
+                throw new UnauthorizedAccessException();
+
+            var available = await Available(db, request.BudgetId, budget.Allocation);
+            FinancialRules.ValidateDecision(ToTicket(request), outcome, comment, available);
+            var actor = await FindPerson(db, viewer, "Approver");
+            request.Status = outcome.ToString();
+            request.History.Add(new RequestHistoryEntity
+            {
+                ActorPersonId = actor.PersonId,
+                Status = outcome.ToString(),
+                HappenedAt = now,
+                Comment = comment.Trim()
+            });
+            await db.SaveChangesAsync();
+        }, () => db.RequestHistory.AnyAsync(h => h.RequestId == id && h.HappenedAt == now));
     }
 
     public async Task Pay(Viewer viewer, int id)
     {
         if (viewer.Role != "Finance") throw new UnauthorizedAccessException();
         await using var db = await contextFactory.CreateDbContextAsync();
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var request = await LoadRequest(db, id);
-        if (request.Status != nameof(Stage.Approved))
-            throw new ValidationException("Only approved requests can be paid.");
-        if (request.PaidAt.HasValue)
-            throw new ValidationException("This request has already been paid.");
-
-        var payer = await FindPerson(db, viewer, "Finance");
         var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(3));
-        request.PaidAt = now;
-        request.PaidByPersonId = payer.PersonId;
-        db.Payments.Add(new PaymentEntity
+        await InTransaction(db, async () =>
         {
-            BudgetId = request.BudgetId,
-            TransactionDate = DateOnly.FromDateTime(now.DateTime),
-            Description = request.Title,
-            Amount = request.Amount,
-            RequestId = request.RequestId
-        });
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
+            var request = await LoadRequest(db, id);
+            if (request.Status != nameof(Stage.Approved))
+                throw new ValidationException("Only approved requests can be paid.");
+            if (request.PaidAt.HasValue)
+                throw new ValidationException("This request has already been paid.");
+
+            var payer = await FindPerson(db, viewer, "Finance");
+            request.PaidAt = now;
+            request.PaidByPersonId = payer.PersonId;
+            db.Payments.Add(new PaymentEntity
+            {
+                BudgetId = request.BudgetId,
+                TransactionDate = DateOnly.FromDateTime(now.DateTime),
+                Description = request.Title,
+                Amount = request.Amount,
+                RequestId = request.RequestId
+            });
+            await db.SaveChangesAsync();
+        }, () => db.Requests.AnyAsync(r => r.RequestId == id && r.PaidAt == now));
     }
 
     public async Task Transfer(Viewer viewer, TransferDraft transfer)
@@ -153,30 +162,41 @@ public sealed class EfLedger(IDbContextFactory<WorkshopDbContext> contextFactory
         if (viewer.Role != "Finance") throw new UnauthorizedAccessException();
         transfer.Reason = transfer.Reason.Trim();
         await using var db = await contextFactory.CreateDbContextAsync();
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var source = await db.Budgets.Include(b => b.Department).SingleOrDefaultAsync(b =>
-            b.FiscalYear == transfer.Year && b.DepartmentId == transfer.SourceDepartmentId);
-        var destination = await db.Budgets.Include(b => b.Department).SingleOrDefaultAsync(b =>
-            b.FiscalYear == transfer.Year && b.DepartmentId == transfer.DestinationDepartmentId);
-        if (source is null || destination is null)
-            throw new ValidationException("Select departments with budgets in the chosen fiscal year.");
-
-        FinancialRules.ValidateTransfer(transfer, await Available(db, source.BudgetId, source.Allocation));
         var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(3));
-        source.Allocation -= transfer.Amount;
-        destination.Allocation += transfer.Amount;
-        db.BudgetTransfers.Add(new BudgetTransferEntity
+        await InTransaction(db, async () =>
         {
-            FiscalYear = source.FiscalYear,
-            SourceBudgetId = source.BudgetId,
-            DestinationBudgetId = destination.BudgetId,
-            Amount = transfer.Amount,
-            Reason = transfer.Reason,
-            OccurredAt = now
-        });
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
+            var source = await db.Budgets.Include(b => b.Department).SingleOrDefaultAsync(b =>
+                b.FiscalYear == transfer.Year && b.DepartmentId == transfer.SourceDepartmentId);
+            var destination = await db.Budgets.Include(b => b.Department).SingleOrDefaultAsync(b =>
+                b.FiscalYear == transfer.Year && b.DepartmentId == transfer.DestinationDepartmentId);
+            if (source is null || destination is null)
+                throw new ValidationException("Select departments with budgets in the chosen fiscal year.");
+
+            FinancialRules.ValidateTransfer(transfer, await Available(db, source.BudgetId, source.Allocation));
+            source.Allocation -= transfer.Amount;
+            destination.Allocation += transfer.Amount;
+            db.BudgetTransfers.Add(new BudgetTransferEntity
+            {
+                FiscalYear = source.FiscalYear,
+                SourceBudgetId = source.BudgetId,
+                DestinationBudgetId = destination.BudgetId,
+                Amount = transfer.Amount,
+                Reason = transfer.Reason,
+                OccurredAt = now
+            });
+            await db.SaveChangesAsync();
+        }, () => db.BudgetTransfers.AnyAsync(t => t.OccurredAt == now &&
+            t.Amount == transfer.Amount && t.Reason == transfer.Reason));
     }
+
+    // A dropped connection restarts the whole operation with fresh data. If it dropped during the commit, wasSaved
+    // looks for this operation's timestamp first, so a payment or transfer is never recorded twice.
+    private static Task InTransaction(WorkshopDbContext db, Func<Task> operation, Func<Task<bool>> wasSaved) =>
+        db.Database.CreateExecutionStrategy().ExecuteInTransactionAsync(() =>
+        {
+            db.ChangeTracker.Clear();
+            return operation();
+        }, wasSaved, IsolationLevel.Serializable);
 
     private static async Task<RequestEntity> LoadRequest(WorkshopDbContext db, int id)
     {

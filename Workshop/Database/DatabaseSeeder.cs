@@ -7,7 +7,15 @@ namespace MinistryLab.Database;
 /// <summary>Installs the deterministic classroom records when MinistryLab has no department data.</summary>
 public static class DatabaseSeeder
 {
-    public static async Task SeedAsync(WorkshopDbContext db)
+    // Retrying the whole transaction is safe: it does nothing once departments exist.
+    public static Task SeedAsync(WorkshopDbContext db) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(() =>
+        {
+            db.ChangeTracker.Clear();
+            return InsertSampleData(db);
+        });
+
+    private static async Task InsertSampleData(WorkshopDbContext db)
     {
         if (await db.Departments.AnyAsync()) return;
 

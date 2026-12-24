@@ -20,8 +20,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 var connectionString = builder.Configuration.GetConnectionString("MinistryLab")
     ?? throw new InvalidOperationException("Connection string 'MinistryLab' is required.");
-builder.Services.AddDbContextFactory<WorkshopDbContext>(options => options.UseSqlServer(connectionString));
-builder.Services.AddDbContextFactory<WorkshopIdentityDbContext>(options => options.UseSqlServer(connectionString));
+// Azure SQL pauses when idle and can drop connections briefly, so retry for about a minute while it resumes.
+void UseWorkshopSql(DbContextOptionsBuilder options) => options.UseSqlServer(connectionString, sql =>
+    sql.EnableRetryOnFailure(maxRetryCount: 8, maxRetryDelay: TimeSpan.FromSeconds(15), errorNumbersToAdd: null));
+builder.Services.AddDbContextFactory<WorkshopDbContext>(UseWorkshopSql);
+builder.Services.AddDbContextFactory<WorkshopIdentityDbContext>(UseWorkshopSql);
 builder.Services.AddIdentity<ApplicationUser, IdentityRole<int>>(options =>
 {
     options.User.RequireUniqueEmail = true;
