@@ -1,10 +1,10 @@
-# Builds main and publishes it to the staging slot. The live site changes only when staging is swapped in Azure.
+# Publishes the staging branch to the staging site. After testing there, a pull request takes the change to main.
+# The live site changes only when staging is swapped in Azure.
 name: Deploy to staging
 
 on:
   push:
-    branches: [main]
-    paths-ignore: ['**.md']
+    branches: [staging]
   workflow_dispatch:
 
 permissions:
