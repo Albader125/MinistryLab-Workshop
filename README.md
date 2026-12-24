@@ -53,6 +53,13 @@ The project uses ASP.NET Core Blazor with Interactive Server rendering, ASP.NET 
 
 To trace a user action, start in `Portal.razor`, follow the event handler in `Portal.razor.cs` and find its ledger call. The UI depends on `ILedger`. The implementation is selected in `Program.cs`.
 
+## Release a change
+
+1. Commit to the `staging` branch and push. GitHub Actions builds the app and publishes it to the staging site, which has its own database.
+2. Test the change on the staging site.
+3. Open a pull request from `staging` to `main` and merge it once you approve. `main` accepts only pull requests whose staging deployment succeeded.
+4. Swap the `staging` slot into production in Azure to update the live site. Merging alone does not change it.
+
 ## REST API
 
 The JSON API is available under `/api/v1` and uses the signed-in Identity account and the same `ILedger` workflows as the Blazor UI. Sign in through the app first. In Development, open `http://localhost:5289/swagger` in Chrome, expand an endpoint, select **Try it out**, and execute requests. The generated OpenAPI document is at `/swagger/v1/swagger.json`; Swagger UI is enabled only in Development. API roles are taken from the authenticated account, never from a caller-selected URL.
