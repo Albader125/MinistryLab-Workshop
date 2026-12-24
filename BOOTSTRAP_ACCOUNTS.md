@@ -24,7 +24,9 @@ In the **Development environment only**, each startup creates one account for ev
 | Approver | `Identity:BootstrapApprover:Password` |
 | Finance | `Identity:BootstrapFinance:Password` |
 
-Existing accounts are never changed, so editing a setting later does not change anyone's password.
+Everyone, including the administrator, must choose their own password the first time they sign in. Until then only the password page and sign-out are available. This also applies to accounts created at `/admin`.
+
+Existing accounts are never changed by these settings, so editing a setting later does not change anyone's password.
 
 In other environments, create staff accounts at `/admin`.
 
@@ -38,6 +40,10 @@ dotnet user-secrets set "Identity:BootstrapEmployee:Password" "<your password>" 
 
 Passwords need at least 12 characters, with uppercase, lowercase, a digit and a symbol. Never commit them.
 
+## Change a password
+
+Sign in and choose **Change password** on the home page or in the workspace sidebar (`/account/password`). The current password is required. Other browsers signed in to the same account are signed out within about 30 minutes.
+
 ## Not available yet
 
-The app has no way to change or reset a password, or to disable an account.
+An administrator cannot reset a forgotten password or disable an account.
